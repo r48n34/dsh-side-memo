@@ -70,6 +70,19 @@ const IMAGE_HELPER_KEYS = [
   'resizeImageBox'
 ];
 
+// Helpers added by the chat → memo feature. The store factory is included so
+// the unit suite drives the same hand-off the header button uses.
+const CHAT_MEMO_HELPER_KEYS = [
+  'promptMemoDraft',
+  'chatMemoDraft',
+  'chatMemoEntries',
+  'createOpenRequestStore'
+];
+
+// Helpers added by the memo context-menu feature. Kept in their own list so
+// the earlier lists and their documented counts stay untouched.
+const CONTEXT_MENU_HELPER_KEYS = ['placeContextMenu'];
+
 const CONSTANT_VALUES = {
   MAX_NOTES: 300,
   MAX_TITLE: 120,
@@ -135,11 +148,34 @@ test('the hook exposes every documented image sizing helper', async () => {
   }
 });
 
+test('the hook exposes every documented chat memo helper', async () => {
+  const { hook } = await loadClient();
+  assert.equal(CHAT_MEMO_HELPER_KEYS.length, 4);
+  for (const key of CHAT_MEMO_HELPER_KEYS) {
+    assert.equal(typeof hook[key], 'function', 'hook.' + key + ' should be a function');
+  }
+});
+
+test('the hook exposes the memo context-menu helper', async () => {
+  const { hook } = await loadClient();
+  assert.equal(CONTEXT_MENU_HELPER_KEYS.length, 1);
+  for (const key of CONTEXT_MENU_HELPER_KEYS) {
+    assert.equal(typeof hook[key], 'function', 'hook.' + key + ' should be a function');
+  }
+});
+
 test('the hook surface is exactly the original keys plus constants and helpers', async () => {
   const { hook } = await loadClient();
-  const expected = [...ORIGINAL_KEYS, 'constants', ...HELPER_KEYS, ...IMAGE_HELPER_KEYS].sort();
+  const expected = [
+    ...ORIGINAL_KEYS,
+    'constants',
+    ...HELPER_KEYS,
+    ...IMAGE_HELPER_KEYS,
+    ...CHAT_MEMO_HELPER_KEYS,
+    ...CONTEXT_MENU_HELPER_KEYS
+  ].sort();
   assert.deepEqual(Object.keys(hook).sort(), expected);
-  assert.equal(Object.keys(hook).length, 55);
+  assert.equal(Object.keys(hook).length, 60);
 });
 
 test('store limits mirror the exposed constants', async () => {

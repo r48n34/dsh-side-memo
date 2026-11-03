@@ -520,3 +520,63 @@ test('addImage() rejects malformed records', async () => {
   });
   store.flush();
 });
+
+test('duplicate() clones a memo with a fresh id, no favorite flag and copied labels', async () => {
+  useStorage();
+  const savedIndexedDb = globalThis.indexedDB;
+  delete globalThis.indexedDB;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const store = createNotesStore();
+    await waitFor(() => store.getSnapshot().imagesReady);
+    const source = store.create();
+    const seeded = store.update(source.id, {
+      title: 'Plan',
+      body: 'Body',
+      content: [{ type: 'text', text: 'Body' }, { type: 'image', id: 'img-1', width: 120, height: 90 }],
+      favorite: true,
+      labels: ['Work', 'work', 'Home']
+    });
+
+    const copy = store.duplicate(seeded.id);
+    assert.ok(copy);
+    assert.notEqual(copy.id, seeded.id);
+    assert.equal(copy.title, 'Plan');
+    assert.equal(copy.body, seeded.body);
+    assert.equal(copy.favorite, false);
+    assert.deepEqual(copy.labels, ['Work', 'Home']);
+    assert.equal(copy.createdAt, copy.updatedAt);
+    assert.deepEqual(copy.content, [
+      { type: 'text', text: 'Body' },
+      { type: 'image', id: 'img-1', width: 120, height: 90 }
+    ]);
+    assert.notEqual(copy.content, seeded.content);
+    assert.equal(store.getSnapshot().notes.length, 2);
+    assert.equal(store.getSnapshot().notes[0].id, copy.id);
+    store.flush();
+  } finally {
+    console.error = originalError;
+    globalThis.indexedDB = savedIndexedDb;
+  }
+});
+
+test('duplicate() returns undefined for an unknown id', () => {
+  useStorage();
+  const store = createNotesStore();
+  assert.equal(store.duplicate('missing'), undefined);
+  assert.equal(store.getSnapshot().notes.length, 0);
+  store.flush();
+});
+
+test('duplicate() refuses once the note limit is reached', () => {
+  useStorage();
+  const store = createNotesStore();
+  const source = store.create();
+  const filler = Array.from({ length: constants.MAX_NOTES - 1 }, (_, index) => ({ title: 'note ' + index }));
+  store.importMany(filler);
+  assert.equal(store.getSnapshot().notes.length, constants.MAX_NOTES);
+  assert.equal(store.duplicate(source.id), undefined);
+  assert.equal(store.getSnapshot().notes.length, constants.MAX_NOTES);
+  store.flush();
+});

@@ -6,10 +6,10 @@
 
 ![Side Memo panel open in the right sidebar, with searchable notes and labels](assets/plugin0_0_1_screenshot.jpg)
 
-A lightweight, toggleable **right-side notes panel** for [DeepSeek Harness](https://deepseek.com/harness). Jot memos while you chat — text, inline images, and labels — copy them with one click, star favorites to keep them pinned at the top, and move everything in or out as an Excel workbook.
+A lightweight, toggleable **right-side notes panel** for [DeepSeek Harness](https://deepseek.com/harness). Jot memos while you chat — text, inline images, and labels — copy them with one click, star favorites to keep them pinned at the top, and move everything in or out as an Excel workbook. When a conversation is worth keeping, one click turns it into a memo.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.2.0-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.3.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -45,19 +45,24 @@ To remove it, use **Settings → Plugins** in DSH (or the equivalent `dsh plugin
 
 - **Quick notes:** Open notes beside your chat, or in a floating drawer before a Session starts.
 - **Drag into chat:** Drag a memo from the list onto the chat box to paste its text into the message you are writing.
+- **Save a chat as a memo:** Click the chat-to-memo button in the conversation header and pick **Save whole conversation** or **Save only my prompts** from the menu to copy the visible conversation into a new memo and open it in the panel.
+- **Save a single prompt:** Hover one of your own messages and click the memo button that appears in its action row beside **copy** to save just that prompt as a new memo, without opening the header menu.
 - **Stay organized:** Search notes, add labels, filter or group by label, and pin favorites.
 - **Add images:** Paste or drag images into notes, or use the image button.
 - **Resize images:** Select an inline image for a Photoshop-style transform box, then drag a handle, nudge with the arrow keys, or reset it to its original size.
 - **Copy and transfer:** Copy notes in one click; import or export notes as Excel workbooks.
+- **Right-click actions:** Right-click a memo — or press `Shift`+`F10` — for Open, Copy, Duplicate, favorite and Delete, without leaving the list. Delete asks for a second click, like the editor.
 - **Save locally:** Notes and images stay in your browser and are available across Sessions.
 
 ## Usage
 
 1. Click the **Side Memo** icon at the right of the conversation header to open or close the panel.
 2. Click **New** and start writing. Changes save automatically; you can also create a note from the editor.
-3. Add labels below the title, or paste, drag in, or insert an image. Click an image to select it: a brand-colored outline, eight resize handles and a `W × H` size badge appear. Drag a handle to resize — corners and edges keep the aspect ratio, `Shift`-drag distorts freely and `Alt`-drag resizes from the center — press the arrow keys to step by 8 px (`Shift`+arrow changes one axis only), and double-click the image or click the overlay's reset button to restore its original size. Press `Escape` or click elsewhere in the editor to deselect it. Use the star to pin a favorite and the copy icon to copy a note.
+3. Add labels below the title, or paste, drag in, or insert an image. Click an image to select it: a brand-colored outline, eight resize handles and a `W × H` size badge appear. Drag a handle to resize — corners and edges keep the aspect ratio, `Shift`-drag distorts freely and `Alt`-drag resizes from the center — press the arrow keys to step by 8 px (`Shift`+arrow changes one axis only), and double-click the image or click the overlay's reset button to restore its original size. Press `Escape` or click elsewhere in the editor to deselect it. Use the star to pin a favorite and the copy icon to copy a note. Right-click a memo row — or focus it and press `Shift`+`F10` — to open the actions menu: Open, Copy, Duplicate, favorite and Delete (Delete needs a second click to confirm).
 4. Search or use the label filters and **Group by label** to find notes. Use the toolbar's import/export icons to transfer notes as `.xlsx` files.
 5. While writing a message, drag a memo from the list onto the chat box; its text is inserted at the caret in your draft, and the memo's images stay in the panel.
+6. Click the **chat-to-memo** button next to the Side Memo toggle in the conversation header, then choose **Save whole conversation** (your prompts and the assistant's replies) or **Save only my prompts** (just what you sent). Only visible text is captured — reasoning, tool output and images are skipped. The transcript is capped at 8,000 characters, dropping the oldest turns first, and the new memo opens in the panel for editing.
+7. To keep just one question instead, hover the message you sent: a small memo button shows up in its action row next to **copy**. Clicking it saves that prompt as a memo titled from it and opens the memo in the panel.
 
 Imports add new notes without overwriting existing ones. Images remain local and are not included in Excel exports. An image's chosen display size is saved with the memo, so it survives reloads; resizing only changes how the stored image is shown, not the stored image itself.
 
@@ -67,6 +72,7 @@ Imports add new notes without overwriting existing ones. Images remain local and
 - Web GUI and Desktop (Electron/Chromium). The client half relies on standard browser APIs: `localStorage`, IndexedDB, Clipboard, File API, `Blob`/`URL`, Canvas, and `DecompressionStream('deflate-raw')` for reading compressed `.xlsx` files.
 - Uses the shipped right-sidebar plugin API (`@deepseek-ai/dsh-client-ui-sidebar-right`); the panel is a normal right-sidebar tab, so a Session is required to host it. Before any Session exists the same notes UI is rendered by the plugin itself in the frame-level overlay layer (`shell.overlay`). In the pre-Session and new-Session phases the toggle mounts through the resident header's `conversation.header.leading` seat and positions itself at the header's right edge from the live header/panel-toggle geometry.
 - Uses the conversation client's composer insertion API (`inputActions`) to paste a dragged memo into the chat draft as a single undoable edit.
+- Uses the chat client's standard `useChat` hook (`@deepseek-ai/dsh-client-ui-chat`) to read the visible conversation transcript. The chat-to-memo entry is registered in the session-scoped `conversation.session.header.utilities` slot next to the Side Memo toggle; like the rest of the header, it is not shown on a blank new Session.
 - TypeScript sources live under `src/`; `client.js` and `index.js` are the compiled browser and Host modules committed to the repository, so installing or running the plugin never needs a build step.
 
 ## Permissions & privacy
@@ -82,6 +88,7 @@ Imports add new notes without overwriting existing ones. Images remain local and
 - Browser-local storage only: no cross-device or cross-browser sync.
 - Without a Session the notes open in the plugin's own floating drawer (the right sidebar itself is Session-scoped); the drawer and the right-sidebar tab are alternative hosts for the same notes.
 - Drag-to-compose needs an open Session with an editable chat box and pastes plain text only: memo images and labels are not transferred.
+- Chat-to-memo captures plain text only: the visible user prompts and the assistant's text replies (or, when you pick the prompts-only entry, only what you sent). Reasoning, tool output and images are not included, the 8,000-character body limit drops the oldest turns first, and the memo title is taken from the first prompt (with a generic fallback title when there is none). The button in a message's action row saves only that one prompt's text; it appears for user messages whose visible text is non-empty.
 - Text is plain text (no Markdown or rich-text formatting); images are the only rich content. Images are downscaled before storage and are not exported to Excel — the `Images` column only holds a count.
 - Image support needs IndexedDB and Canvas. If the browser blocks IndexedDB, the text memos keep working and image insertion is disabled.
 - Excel import reads the first worksheet only; formulas import as their cached values, and rich-text cell formatting is ignored.
@@ -98,7 +105,7 @@ TypeScript sources live under `src/` and compile to the committed `client.js` / 
 | `package.json` | Bundle/client manifest (`dsh.bundle` patch and `dsh.client` browser module) |
 | `cordis.patch.yml` | Inserts the `dsh-side-memo` Loader row |
 | `index.js` | Host half (no-op `apply`; generated from `src/host/index.ts`) |
-| `client.js` | Notes panel, tab type, always-available header toggle, pre-Session drawer, localStorage + IndexedDB store, inline-image editor with the resize/transform overlay, label tags/filter/grouping, editor top-bar new-memo button, drag-memo-to-composer paste, `.xlsx` import/export (generated from `src/client/`) |
+| `client.js` | Notes panel, tab type, always-available header toggle, pre-Session drawer, localStorage + IndexedDB store, inline-image editor with the resize/transform overlay, label tags/filter/grouping, editor top-bar new-memo button, drag-memo-to-composer paste, conversation-to-memo header button, `.xlsx` import/export (generated from `src/client/`) |
 | `src/` | TypeScript sources for both halves |
 | `tsconfig.json`, `scripts/build.mjs` | Type-check configuration and the `yarn build` script |
 | `locale/en.json`, `locale/zh.json` | Plugin Manager title and description |

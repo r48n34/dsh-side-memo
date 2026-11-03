@@ -130,6 +130,7 @@ export interface NotesStore {
   create(): Note | undefined;
   update(id: string, patch: NotePatch): Note | undefined;
   setFavorite(id: string, favorite: boolean): Note | undefined;
+  duplicate(id: string): Note | undefined;
   remove(id: string): boolean;
   importMany(entries: ImportEntry[]): ImportResult;
   flush(): void;
@@ -153,6 +154,18 @@ export interface MountedSessionStore {
 export interface MountedBinding {
   getSnapshot(): string | undefined;
   subscribe(listener: () => void): () => void;
+}
+
+/**
+ * One-shot hand-off telling the notes surface which memo to open. Used by the
+ * "save chat as memo" header button: the memo is created and written first,
+ * then this asks an already-mounted (or about-to-mount) notes body to select
+ * it, which also works while the drawer hosts the notes.
+ */
+export interface OpenRequestStore {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): string | null;
+  set(id: string | null): void;
 }
 
 export type Translator = (key: string, params?: Record<string, unknown>) => string;
@@ -216,3 +229,47 @@ export interface SessionsSnapshot {
 export type UseSessions = (
   selector: (snapshot: SessionsSnapshot | undefined) => boolean | undefined
 ) => boolean | undefined;
+
+/**
+ * The reduced shape of one visible chat node. The chat surface's snapshot is
+ * framework-owned; the memo export only reads the kind and the two block lists
+ * that carry text (user content and assistant blocks) and ignores the rest.
+ */
+export interface ChatNodeLike {
+  kind?: string;
+  data?: {
+    content?: unknown;
+    blocks?: unknown;
+  } | null;
+}
+
+/** The visible-node view of a chat snapshot (the part `useChat` exposes). */
+export interface ChatSnapshotLike {
+  order?: string[];
+  nodes?: { get(key: string): ChatNodeLike | undefined } | null;
+}
+
+/** The chat surface's standard hook, as a session-scope slot component sees it. */
+export type UseChat = <T>(selector: (snapshot: ChatSnapshotLike) => T) => T;
+
+export interface ChatMemoEntry {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** What a chat memo should contain: the whole exchange or only the user's prompts. */
+export type ChatMemoMode = 'chat' | 'prompts';
+
+/** Localised heading/fallback strings for a generated memo. */
+export interface ChatMemoLabels {
+  you: string;
+  assistant: string;
+  fallbackTitle: string;
+}
+
+export interface ChatMemoDraft {
+  title: string;
+  body: string;
+  messages: number;
+  truncated: boolean;
+}

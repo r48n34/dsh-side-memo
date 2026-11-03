@@ -12,7 +12,9 @@ import type {
   DrawerStore,
   MountedBinding,
   NotesStore,
+  OpenRequestStore,
   Translator,
+  UseChat,
   UseSessions
 } from './types';
 
@@ -34,6 +36,8 @@ export interface NotesBodyProps extends BaseProps {
   notes: NotesStore;
   inputActions?: ComposerInputActions | null;
   renderSlot?: unknown;
+  /** Set when the chat-memo button asked for a particular memo to open. */
+  openRequest?: OpenRequestStore;
 }
 
 export interface NotesTitleProps {
@@ -53,4 +57,28 @@ export interface NotesHeroToggleProps extends NotesToggleProps {
 export interface NotesDrawerProps extends BaseProps {
   drawer: DrawerStore;
   notes: NotesStore;
+  openRequest?: OpenRequestStore;
+}
+
+/**
+ * The "save this conversation as a memo" header button. `useChat` is a
+ * standard session-scope hook the host supplies; it is optional in the type so
+ * the component can degrade to nothing if an older host does not provide it.
+ */
+export interface NotesChatMemoProps extends BaseProps {
+  notes: NotesStore;
+  openRequest: OpenRequestStore;
+  reveal?: () => void;
+  useChat?: UseChat;
+}
+
+/**
+ * The quick "save this prompt as a memo" affordance. It is a fixed-position
+ * button rendered from the click-through `shell.overlay` layer; the host only
+ * supplies the stores plus the sidebar reveal callback.
+ */
+export interface NotesPromptMemoProps extends BaseProps {
+  notes: NotesStore;
+  openRequest: OpenRequestStore;
+  reveal?: () => void;
 }

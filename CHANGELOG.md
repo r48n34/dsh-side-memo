@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-11-03
+
+- Chat conversations can now be saved as a memo: a new **chat-to-memo** button in the conversation header (next to the Side Memo toggle) copies the visible user prompts and assistant text into a new memo and opens it in the panel. The snapshot uses the chat client's standard `useChat` hook; reasoning, tool output and images are skipped, the transcript is capped at the existing 8,000-character body limit with the oldest turns dropped first, and the title is taken from the first prompt. A menu on the button lets you choose between saving the whole conversation and saving only your own prompts. Hovering a message you sent also shows a small memo button right in that message's action row beside **copy**, which turns just that prompt into a memo. No new dependencies.
+- Memo list rows now have a right-click menu — also reachable with `Shift`+`F10` or the keyboard Menu key — offering **Open**, **Copy**, **Duplicate**, the favorite toggle and **Delete**. Duplicate clones the memo's text, labels and image references under a new id; Delete reuses the editor's two-step confirmation so a stray click cannot remove a memo. The menu is keyboard-navigable (arrow keys, `Home`/`End`, `Escape` restores focus to the row), dismisses on outside click, scroll, resize or window blur, and is clamped or flipped so it always stays inside the panel.
+- Docs: the English, Simplified Chinese and Traditional Chinese READMEs now describe saving a conversation or a single prompt as a memo and the memo action menu, and list the chat-to-memo header entry among the plugin's integration points.
+- Internal: new unit suites for chat-to-memo transcript shaping and for menu placement, plus `duplicate` coverage in the notes suite; the opt-in `window.__dsmTest` hook surface grows from 55 to 59 keys. No runtime dependencies were added.
 
 ## 1.2.0 — 2026-10-30
 
