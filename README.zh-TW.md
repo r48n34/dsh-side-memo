@@ -9,7 +9,7 @@
 一個輕量、可開關的 **右側便箋面板**，為 [DeepSeek Harness](https://deepseek.com/harness) 打造。聊天時隨手記下內容——文字、內嵌圖片與標籤——一鍵複製，收藏常用便箋讓它始終置頂，還能把所有便箋整批匯入或匯出為 Excel 活頁簿。對話值得保留時，點一下就能把它存成便箋。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.3.0-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.3.1-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -54,6 +54,7 @@ dsh plugin --profile desktop add dsh-side-memo
 - **標籤與搜尋** —— 搜尋標題、內文和標籤；每則最多 12 個標籤、每個最多 24 字元，重複標籤不分大小寫。可篩選同時符合多個標籤的便箋，或依標籤分組。
 - **Excel 匯入 / 匯出** —— 匯出所有便箋為 `.xlsx`，或附加匯入新便箋，不覆寫現有內容。圖片不會匯出，`Images` 欄僅記錄數量。
 - **本機保存** —— 便箋及圖片參照存於瀏覽器的 `localStorage`，圖片資料存於 IndexedDB；重新載入後保留，並在工作階段間共用。
+- **保持輕快** —— 圖片資料只在首次開啟便箋面板或工作階段前的浮動抽屜時讀取，不會在外掛啟動時載入；聊天區縮放時，畫面外的便箋列會跳過版面配置與繪製。即使有 300 則便箋、數十 MB 圖片，面板也能保持順暢。
 
 ## 使用方式
 
@@ -93,6 +94,7 @@ dsh plugin --profile desktop add dsh-side-memo
 - 對話存為便箋只收錄純文字：可見的使用者提問與助理正文（選擇「只儲存我的提問」時只保留你傳送的內容）。思考過程、工具輸出與圖片不會包含；8,000 字元的正文上限會先從最早的輪次開始捨棄；便箋標題取自第一個提問，沒有提問時使用通用的預設標題。訊息操作列中的按鈕只會儲存該則提問的文字，且只對可見文字非空的使用者訊息出現。
 - 文字為純文字（不支援 Markdown 或富文字格式）；圖片是唯一的豐富內容。圖片在儲存前會先縮小，也不會匯出到 Excel——`Images` 欄只記錄數量。所選顯示尺寸會隨便箋儲存，重新載入後仍會保留；它只改變圖片的顯示方式，不會重新編碼或取代已儲存的圖片。
 - 圖片功能需要 IndexedDB 與 Canvas。若瀏覽器封鎖 IndexedDB，文字便箋仍可正常運作，但插入圖片會被停用。
+- 圖片資料會在本次頁面首次開啟便箋面板或工作階段前的浮動抽屜時載入。文字清單會立即出現；如果圖片很多，圖片以及編輯器中的圖片操作會稍待片刻才就緒。
 - Excel 匯入只讀取第一個工作表；公式會以其快取值匯入，儲存格中的富文字格式會被忽略。
 - 上限：300 則便箋、標題 120 個字元、內文 8,000 個字元、每則便箋 12 個標籤（每個 24 個字元）、每則便箋 20 張圖片（單張來源圖片不超過 24 MB，儲存前會縮小到最長邊 1,400 像素、品質 0.82，顯示尺寸限制在 24–1,400 像素）、`.xlsx` 檔 8 MB（解壓後總量不超過 32 MB，壓縮檔內最多 64 個項目），以及瀏覽器圖片總量 60 MB。
 - 標籤是扁平標籤——不支援階層、個別標籤顏色或獨立的標籤管理員——而且每個標籤都以個別便箋為單位儲存，所以重新命名一個標籤必須編輯所有帶有它的便箋。

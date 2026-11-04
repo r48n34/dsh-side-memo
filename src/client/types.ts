@@ -135,6 +135,13 @@ export interface NotesStore {
   importMany(entries: ImportEntry[]): ImportResult;
   flush(): void;
   addImage(record: unknown): Promise<AddImageResult>;
+  /**
+   * Hydrate the inline-image cache from IndexedDB. Deliberately lazy: the
+   * notes panel/drawer calls it when that surface actually mounts, so opening
+   * a Session never pays for image records the user is not looking at.
+   * Idempotent; a failed load resolves with `imagesAvailable: false`.
+   */
+  ensureImages(): Promise<void>;
   collectOrphans(): Promise<void>;
   limits: NotesLimits;
 }

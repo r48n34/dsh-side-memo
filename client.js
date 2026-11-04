@@ -350,6 +350,10 @@ window.__ModuleLoader__.load({
         '.dsm-row[draggable="true"]{cursor:grab}',
         '.dsm-row[draggable="true"]:active{cursor:grabbing}',
         '.dsm-row[data-dragging="true"]{opacity:.55;background:var(--dsw-alias-bg-layer-2)}',
+        // Rows far outside the panel viewport skip layout and paint; the intrinsic
+        // size keeps the scrollbar stable until a row has been rendered once. This
+        // is what keeps a 300-memo library cheap when the chat column re-layouts.
+        '.dsm-row{content-visibility:auto;contain-intrinsic-size:auto 78px}',
         '.dsm-menu{position:absolute;z-index:20;min-width:172px;max-width:240px;padding:4px;box-sizing:border-box;',
         'display:flex;flex-direction:column;gap:1px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;',
         'background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);',
@@ -1451,19 +1455,34 @@ window.__ModuleLoader__.load({
             });
         }
         function addImage(record) {
-            if (!imagesAvailable)
-                return Promise.resolve({ ok: false, reason: 'unavailable' });
-            var clean = normalizeImageRecord(record);
-            if (clean === undefined)
-                return Promise.resolve({ ok: false, reason: 'unsupported' });
-            var image = clean;
-            if (imageBytes() + image.size <= MAX_TOTAL_IMAGE_BYTES)
-                return persistImage(image);
-            return collectOrphans().then(function () {
-                if (imageBytes() + image.size > MAX_TOTAL_IMAGE_BYTES)
-                    return { ok: false, reason: 'budget' };
-                return persistImage(image);
+            // The image cache is lazy, but an insert still needs the open database
+            // handle and the in-memory budget, so force hydration before writing.
+            return ensureImages().then(function () {
+                if (!imagesAvailable)
+                    return { ok: false, reason: 'unavailable' };
+                var clean = normalizeImageRecord(record);
+                if (clean === undefined)
+                    return { ok: false, reason: 'unsupported' };
+                var image = clean;
+                if (imageBytes() + image.size <= MAX_TOTAL_IMAGE_BYTES)
+                    return persistImage(image);
+                return collectOrphans().then(function () {
+                    if (imageBytes() + image.size > MAX_TOTAL_IMAGE_BYTES)
+                        return { ok: false, reason: 'budget' };
+                    return persistImage(image);
+                });
             });
+        }
+        var imagesRequest = null;
+        /**
+         * Open the image database on first use instead of at plugin boot. Records
+         * can be tens of megabytes, and most Sessions never open the notes surface,
+         * so this work belongs to the panel mount rather than to `apply()`.
+         */
+        function ensureImages() {
+            if (imagesRequest === null)
+                imagesRequest = loadImages();
+            return imagesRequest;
         }
         function loadImages() {
             return openImageDb().then(function (db) {
@@ -1524,7 +1543,7 @@ window.__ModuleLoader__.load({
             notes = [];
         }
         emit();
-        loadImages();
+        // Images hydrate on first panel/drawer mount (see ensureImages), not here.
         return {
             subscribe: function (listener) {
                 listeners.add(listener);
@@ -1729,6 +1748,7 @@ window.__ModuleLoader__.load({
                     write();
             },
             addImage: addImage,
+            ensureImages: ensureImages,
             collectOrphans: collectOrphans,
             limits: { maxNotes: MAX_NOTES, maxTitle: MAX_TITLE, maxBody: MAX_BODY, maxImages: MAX_IMAGES }
         };
@@ -3293,6 +3313,11 @@ window.__ModuleLoader__.load({
         var menuReturnFocusRef = React.useRef(null);
         var openRequest = props.openRequest === undefined ? nullOpenRequest : props.openRequest;
         var requestedNoteId = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot, openRequest.getSnapshot);
+        // Inline images live in IndexedDB and can be large. Hydrate them when this
+        // surface mounts (panel tab or pre-Session drawer), not at plugin boot.
+        React.useEffect(function () {
+            notes.ensureImages();
+        }, [notes]);
         // A memo created from the chat header asks to be opened here. The panel can
         // mount after the request was filed, so the store is read on mount as well;
         // the request is consumed exactly once.
@@ -5116,17 +5141,65 @@ window.__ModuleLoader__.load({
             return null;
         return h(NotesChatMemoButton, props);
     }
+    function chatVisibleNodes(chat) {
+        var list = [];
+        if (chat === null || chat === undefined)
+            return list;
+        var order = Array.isArray(chat.order) ? chat.order : [];
+        var nodes = chat.nodes;
+        if (nodes === null || nodes === undefined || typeof nodes.get !== 'function')
+            return list;
+        for (var index = 0; index < order.length; index += 1) {
+            var node = nodes.get(order[index]);
+            if (node !== null && node !== undefined)
+                list.push(node);
+        }
+        return list;
+    }
+    /**
+     * Menu body for "Save chat as memo". The chat subscription lives here so it
+     * exists only while the menu is open; the closed header button subscribes to
+     * nothing and therefore never re-renders when the conversation changes.
+     */
+    function ChatMemoMenu(props) {
+        var t = props.t;
+        var chat = props.useChat(function (snapshot) {
+            return snapshot;
+        });
+        var labels = {
+            you: t('chat.you'),
+            assistant: t('chat.assistant'),
+            fallbackTitle: t('chat.fallbackTitle')
+        };
+        function pick(mode) {
+            props.onPick(mode, chatMemoDraft(chatVisibleNodes(chat), labels, mode));
+        }
+        var menuStyle = props.anchor === null ? undefined : { left: props.anchor.left + 'px', top: props.anchor.top + 'px' };
+        return h('div', {
+            className: 'dsm-chat-memo-menu',
+            role: 'menu',
+            'aria-label': t('chat.menu.label'),
+            style: menuStyle
+        }, h('button', {
+            type: 'button',
+            role: 'menuitem',
+            className: 'dsm-chat-memo-item',
+            onClick: function () {
+                pick('chat');
+            }
+        }, h('span', null, t('chat.menu.chat')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.chatNote'))), h('button', {
+            type: 'button',
+            role: 'menuitem',
+            className: 'dsm-chat-memo-item',
+            onClick: function () {
+                pick('prompts');
+            }
+        }, h('span', null, t('chat.menu.prompts')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.promptsNote'))));
+    }
     function NotesChatMemoButton(props) {
         var t = translateFor(props);
         var notes = props.notes;
         var openRequest = props.openRequest;
-        var useChat = props.useChat;
-        // Subscribe to the whole (identity-stable) snapshot; the transcript is
-        // reduced only when the user picks a menu item, so this never allocates per
-        // render and stays a safe useSyncExternalStore consumer.
-        var chat = useChat(function (snapshot) {
-            return snapshot;
-        });
         var feedbackState = React.useState('');
         var feedback = feedbackState[0];
         var setFeedback = feedbackState[1];
@@ -5178,21 +5251,6 @@ window.__ModuleLoader__.load({
                 window.removeEventListener('scroll', close, true);
             };
         }, [menuOpen]);
-        function visibleNodes() {
-            var list = [];
-            if (chat === null || chat === undefined)
-                return list;
-            var order = Array.isArray(chat.order) ? chat.order : [];
-            var nodes = chat.nodes;
-            if (nodes === null || nodes === undefined || typeof nodes.get !== 'function')
-                return list;
-            for (var index = 0; index < order.length; index += 1) {
-                var node = nodes.get(order[index]);
-                if (node !== null && node !== undefined)
-                    list.push(node);
-            }
-            return list;
-        }
         function openMenu() {
             var button = buttonRef.current;
             if (button !== null && typeof button.getBoundingClientRect === 'function') {
@@ -5204,13 +5262,8 @@ window.__ModuleLoader__.load({
             }
             setMenuOpen(true);
         }
-        function save(mode) {
+        function take(mode, draft) {
             setMenuOpen(false);
-            var draft = chatMemoDraft(visibleNodes(), {
-                you: t('chat.you'),
-                assistant: t('chat.assistant'),
-                fallbackTitle: t('chat.fallbackTitle')
-            }, mode);
             if (draft === null) {
                 setFeedback(mode === 'prompts' ? 'empty-prompts' : 'empty');
                 return;
@@ -5238,7 +5291,6 @@ window.__ModuleLoader__.load({
                     : feedback === 'empty'
                         ? t('chat.empty')
                         : t('chat.create');
-        var menuStyle = anchor === null ? undefined : { left: anchor.left + 'px', top: anchor.top + 'px' };
         return h('div', { className: 'dsm-chat-memo', ref: rootRef }, h('button', {
             type: 'button',
             className: 'dsm-toggle',
@@ -5257,26 +5309,12 @@ window.__ModuleLoader__.load({
                     openMenu();
             }
         }, saved ? h(IconCheck, { size: 16 }) : h(IconChatMemo, { size: 16 })), menuOpen
-            ? h('div', {
-                className: 'dsm-chat-memo-menu',
-                role: 'menu',
-                'aria-label': t('chat.menu.label'),
-                style: menuStyle
-            }, h('button', {
-                type: 'button',
-                role: 'menuitem',
-                className: 'dsm-chat-memo-item',
-                onClick: function () {
-                    save('chat');
-                }
-            }, h('span', null, t('chat.menu.chat')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.chatNote'))), h('button', {
-                type: 'button',
-                role: 'menuitem',
-                className: 'dsm-chat-memo-item',
-                onClick: function () {
-                    save('prompts');
-                }
-            }, h('span', null, t('chat.menu.prompts')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.promptsNote'))))
+            ? h(ChatMemoMenu, {
+                t: t,
+                useChat: props.useChat,
+                anchor: anchor,
+                onPick: take
+            })
             : null, h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, saved ? t('chat.saved') : ''));
     }
     /**

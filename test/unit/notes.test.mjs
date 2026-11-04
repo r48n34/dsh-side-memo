@@ -140,7 +140,7 @@ test('a fresh store starts empty, then reports imagesReady', async () => {
   assert.equal(initial.imagesReady, false);
   assert.equal(initial.saveFailed, false);
 
-  await waitFor(() => store.getSnapshot().imagesReady);
+  await store.ensureImages();
   const ready = store.getSnapshot();
   assert.equal(ready.imagesReady, true);
   assert.equal(ready.imagesAvailable, true);
@@ -426,7 +426,7 @@ test('image records load from IndexedDB, filter missing references and drop orph
   });
 
   const store = createNotesStore();
-  await waitFor(() => store.getSnapshot().imagesReady);
+  await store.ensureImages();
   const snapshot = store.getSnapshot();
   assert.equal(snapshot.imagesAvailable, true);
   assert.ok(snapshot.images.kept);
@@ -440,7 +440,7 @@ test('addImage() stores a record, update() keeps it, remove() collects the orpha
   globalThis.indexedDB = fakeIndexedDb;
   useStorage();
   const store = createNotesStore();
-  await waitFor(() => store.getSnapshot().imagesReady);
+  await store.ensureImages();
   assert.equal(store.getSnapshot().imagesReady, true);
 
   const added = await store.addImage({
@@ -472,7 +472,7 @@ test('update() drops dangling image references once the image cache is ready', a
   globalThis.indexedDB = createFakeIndexedDB();
   useStorage();
   const store = createNotesStore();
-  await waitFor(() => store.getSnapshot().imagesReady);
+  await store.ensureImages();
   const note = store.create();
   const updated = store.update(note.id, { content: [{ type: 'image', id: 'missing' }] });
   assert.deepEqual(updated.content, [{ type: 'text', text: '' }]);
@@ -488,7 +488,7 @@ test('image records stay referenced when the image store is unavailable', async 
   console.error = () => {};
   try {
     const store = createNotesStore();
-    await waitFor(() => store.getSnapshot().imagesReady);
+    await store.ensureImages();
     assert.equal(store.getSnapshot().imagesReady, true);
     assert.equal(store.getSnapshot().imagesAvailable, false);
 
@@ -507,11 +507,62 @@ test('image records stay referenced when the image store is unavailable', async 
   }
 });
 
+test('image hydration is lazy: boot does not open IndexedDB', async () => {
+  useStorage();
+  const fakeIndexedDb = createFakeIndexedDB();
+  let opened = 0;
+  globalThis.indexedDB = {
+    open(name, version) {
+      opened += 1;
+      return fakeIndexedDb.open(name, version);
+    }
+  };
+  const store = createNotesStore();
+  await tick(30);
+  assert.equal(opened, 0);
+  assert.equal(store.getSnapshot().imagesReady, false);
+
+  await store.ensureImages();
+  assert.equal(opened, 1);
+  assert.equal(store.getSnapshot().imagesReady, true);
+
+  // ensureImages() is idempotent: every surface can ask without re-reading.
+  await store.ensureImages();
+  assert.equal(opened, 1);
+});
+
+test('addImage() hydrates the image cache on demand', async () => {
+  useStorage();
+  const fakeIndexedDb = createFakeIndexedDB();
+  let opened = 0;
+  globalThis.indexedDB = {
+    open(name, version) {
+      opened += 1;
+      return fakeIndexedDb.open(name, version);
+    }
+  };
+  const store = createNotesStore();
+  assert.equal(store.getSnapshot().imagesReady, false);
+
+  const added = await store.addImage({
+    id: 'img-first',
+    src: 'data:image/png;base64,AAAA',
+    width: 4,
+    height: 6
+  });
+  assert.equal(added.ok, true);
+  assert.equal(opened, 1);
+  assert.equal(store.getSnapshot().imagesReady, true);
+  assert.equal(store.getSnapshot().imagesAvailable, true);
+  assert.equal(store.getSnapshot().images['img-first'].width, 4);
+  store.flush();
+});
+
 test('addImage() rejects malformed records', async () => {
   globalThis.indexedDB = createFakeIndexedDB();
   useStorage();
   const store = createNotesStore();
-  await waitFor(() => store.getSnapshot().imagesReady);
+  await store.ensureImages();
   assert.deepEqual(await store.addImage(null), { ok: false, reason: 'unsupported' });
   assert.deepEqual(await store.addImage({ id: 'no-src' }), { ok: false, reason: 'unsupported' });
   assert.deepEqual(await store.addImage({ id: 'bad', src: 'https://example.com/x.png' }), {
@@ -529,7 +580,7 @@ test('duplicate() clones a memo with a fresh id, no favorite flag and copied lab
   console.error = () => {};
   try {
     const store = createNotesStore();
-    await waitFor(() => store.getSnapshot().imagesReady);
+    await store.ensureImages();
     const source = store.create();
     const seeded = store.update(source.id, {
       title: 'Plan',

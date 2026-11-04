@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 — 2026-11-04
+
+- Performance: inline images are now hydrated lazily. `createNotesStore()` no longer opens the `dsh-side-memo-images` IndexedDB database during plugin startup; the first mount of the notes panel (right-sidebar tab or pre-Session drawer) calls `ensureImages()`, and `addImage()` awaits the same load before writing. With the panel closed, a 300-memo / 22 MB-image library boots at about 52 MB JS heap instead of about 73 MB; the panel's first open still performs the read (about 70 ms to the first 300 rows in the isolated benchmark).
+- Performance: memo rows declare `content-visibility: auto` with `contain-intrinsic-size: auto 78px`, so rows outside the panel viewport skip layout and paint when the chat column re-lays-out. In headless Chrome with 300 memos and the panel open, session switches fell from 20–63 ms of layout/style work plus a 63–80 ms long task to roughly 7 ms layout / 6–8 ms style and no long tasks.
+- Performance: the chat-to-memo header button no longer subscribes to the chat snapshot. The `useChat` subscription now lives in the menu body and exists only while the menu is open, so conversation updates no longer re-render the closed header button.
+- Tests: added lazy-hydration coverage — startup does not open IndexedDB, `ensureImages()` is idempotent, and `addImage()` hydrates on demand (191 unit tests). `client.js` regenerated (280,012 bytes, still under the 512 KB client limit).
+- Docs: all three READMEs describe the startup behaviour and note that images load the first time the notes surface opens.
+- No storage-format, API or workflow changes: existing memos, labels and images keep working; images simply load when the notes panel or drawer is first opened.
+
 ## 1.3.0 — 2026-11-03
 
 - Chat conversations can now be saved as a memo: a new **chat-to-memo** button in the conversation header (next to the Side Memo toggle) copies the visible user prompts and assistant text into a new memo and opens it in the panel. The snapshot uses the chat client's standard `useChat` hook; reasoning, tool output and images are skipped, the transcript is capped at the existing 8,000-character body limit with the oldest turns dropped first, and the title is taken from the first prompt. A menu on the button lets you choose between saving the whole conversation and saving only your own prompts. Hovering a message you sent also shows a small memo button right in that message's action row beside **copy**, which turns just that prompt into a memo. No new dependencies.

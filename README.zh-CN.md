@@ -9,7 +9,7 @@
 一个轻量、可开关的 **右侧便签面板**，为 [DeepSeek Harness](https://deepseek.com/harness) 打造。聊天时随手记下内容——文字、内嵌图片和标签——一键复制，收藏常用便签让它始终置顶，还能把所有便签整体导入或导出为 Excel 工作簿。对话值得保留时，一次点击就能把它存成便签。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.3.0-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.3.1-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -55,6 +55,7 @@ dsh plugin --profile desktop add dsh-side-memo
 - **单条提问存为便签** —— 把鼠标移到你发送的消息上，点击操作行（**复制** 按钮旁）的便签按钮，即可只把这条提问存成新便签，无需打开标题栏菜单。
 - **Excel 导入 / 导出** —— 导出全部便签到 `.xlsx`，或追加导入便签，不覆盖现有内容。图片本身不会导出，`Images` 列仅记录数量。
 - **本地保存** —— 便签和图片引用存于浏览器的 `localStorage`，图片数据存于 IndexedDB；刷新后保留，并在会话间共享。
+- **保持轻快** —— 图片数据只在首次打开便签面板或会话前的浮动抽屉时读取，不会在插件启动时加载；聊天区缩放时，屏幕外的便签行会跳过布局与绘制。即使有 300 条便签、几十 MB 图片，面板也能保持流畅。
 
 ## 使用方法
 
@@ -92,6 +93,7 @@ dsh plugin --profile desktop add dsh-side-memo
 - 对话存为便签只收录纯文本：可见的用户提问和助手正文（选择“只保存我的提问”时只保留你发送的内容）。思考过程、工具输出和图片不会包含；8,000 字符的正文上限会先从最早的轮次开始丢弃；便签标题取自第一个提问，没有提问时使用通用的默认标题。消息操作行里的按钮只保存该条提问的文字，且只对可见文字非空的用户消息出现。
 - 文本是纯文本（不支持 Markdown 或富文本格式）；图片是唯一的富内容。图片在保存前会被缩小，也不会导出到 Excel——`Images` 列只记录数量。所选显示尺寸随便签保存，刷新后仍会保留；它只改变图片的显示方式，不会重新编码或替换已保存的图片。
 - 图片功能依赖 IndexedDB 和 Canvas。如果浏览器禁用了 IndexedDB，文字便签仍可正常使用，但插入图片会被禁用。
+- 图片数据会在本次页面首次打开便签面板或会话前的浮动抽屉时加载。文字列表会立即出现；如果图片很多，图片以及编辑器中的图片操作会稍等片刻才就绪。
 - Excel 导入只读取第一个工作表；公式按其缓存值导入，富文本单元格格式会被忽略。
 - 上限：300 条便签、标题 120 字符、正文 8,000 字符、每条便签 12 个标签（每个 24 字符）、每条便签 20 张图片（单张源图片不超过 24 MB，保存前会缩小到最长边 1,400 像素、质量 0.82，显示尺寸限制在 24–1,400 像素）、`.xlsx` 文件 8 MB（解压后总量不超过 32 MB，压缩包内最多 64 个条目），以及浏览器图片总量 60 MB。
 - 标签是扁平标签——不支持层级、按标签着色或独立的标签管理器——而且每个标签都按便签单独存储，所以重命名一个标签意味着要编辑所有带有它的便签。
