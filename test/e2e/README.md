@@ -23,7 +23,7 @@ posting a JSON result to `/__verify/result`; the proxy writes it to
 | --- | --- | --- |
 | `labels` (default) | `?suite=labels` | editor label chips (Enter/comma/blur commit, duplicate, 12-label cap, Backspace on empty draft, Escape clears draft, remove), immediate localStorage persistence, reload persistence, search by label name and `#label`, label filter bar (single, AND multi-select, clear), group-by-label view (memo repeated per label, Untagged last, toggle off), and xlsx export/import of the `Labels` column |
 | `newmemo` | `?suite=newmemo` | editor top-bar New memo button (`button[data-side-memo-new="true"].dsm-new-memo`): DOM/label contract, New redirects to a blank focused draft while memo A is untouched, New on an empty draft de-dupes (same note id, no count change), New after typing adds one note while earlier drafts keep their text, Back returns to a list showing all non-empty notes |
-| `images` (legacy) | `?suite=images` | paste a real PNG into the rich editor, caret-at-offset-0, reload persistence, image removal (requires the custom event-bus build; kept for regression) |
+| `images` | `?suite=images` | paste a real PNG into the rich editor at caret offset 0, check persistence after reload, and remove the image |
 
 Harness URL flags: `?token=<TOKEN>` (required), `?suite=labels|newmemo|images`
 (default `labels`), `?noreset=1` (skip the pre-boot localStorage/IndexedDB wipe;
@@ -286,31 +286,20 @@ check).
 
 ## Last verified
 
-**2026-10-29** — all three suites PASS against `client.js` SHA-256
-`5419d69b00784aa22f2a1860bc346de70f5e801de64619853c83e604decb025f`
-(185,183 bytes):
-`labels` 53/53 steps, `newmemo` 15/15 steps, `images` 20/20 steps — 0 failures,
-`failed:null`, each step list ends with `all-passed`.
+On 2026-12-14 all three suites passed against the generated `client.js`
+(255,154 bytes, SHA-256 `eff5cee2da31b9f21aa5f0016c24d974be7c2b4ac9e9ebe85fbe129a231948c9`).
+The run used an isolated DSH web profile on Windows with Node v24.21.0
+and headless Chrome 158.0.8127.108. The probe found all required markers.
 
-Environment of that run: Windows, Node v24.14.0, Chromium 156.0.8078.48
-headless driven by the REA MCP browser-scenario tool (direct Chrome launch is
-blocked by the DSH sandbox), an isolated `DSM_DSH_HOME` bundling this checkout,
-`DSM_WEB_PORT=55001`, `DSM_PROXY_PORT=56000`. The same booted server served all
-three suites (plugin bundle rev `524ef68d8334`); the read-only probe reported
-`ALL REQUIRED MARKERS PRESENT` first. `last-result.json` in the runtime directory
-is the `images` run; run each suite separately to overwrite it.
+| Suite | Steps | Failures |
+| --- | ---: | ---: |
+| `labels` | 55 | 0 |
+| `newmemo` | 15 | 0 |
+| `images` | 19 | 0 |
 
-Re-verified on the frozen final tree on 2026-10-29; all three suites PASSed
-again. Afterwards `client.js` received one comment-only reword (the dev-harness
-path in the test-hook comment now points at `test/e2e/`), so the final file's
-SHA-256 is `e4a4d8a14abbfbece18bd8ce10e5d4b9c8f9322ac97c38f8e3f56ee7d62478b2`
-(185,182 bytes); executable code is unchanged.
-Reported steps per suite: `newmemo` 15
-(`harness-start` … `all-passed`), `labels` 53, `images` 20 (the `images` suite
-appends `all-passed` twice; both entries are the same terminal marker).
-Durations were ~4.8 s / ~15.9 s / ~8.5 s
-and are informational only. The `imagesLegacy` probe marker `dsm-image-input`
-stays `false` (informational: it only exists in a custom event-bus build).
+The harness locates the list in the drawer or sidebar because DSH can start
+a blank Session as the plugin loads. The labels suite also checks that active
+filters and grouping survive editing, and that search finds changed text.
 
 Local note: this checkout's `yarn test` only runs `test/unit`; the e2e harness is
 not part of `yarn test` and this verification does not change that. Under a

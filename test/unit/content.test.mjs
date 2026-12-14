@@ -32,6 +32,17 @@ test('contentText joins text blocks with newlines and ignores images', () => {
   assert.equal(contentText([]), '');
 });
 
+test('snippets skip a derived title, trim blank lines and cap text before image counts', () => {
+  const text = 'x'.repeat(200);
+  const note = normalizeNote({ id: 'n', content: [
+    { type: 'text', text: '\n Header \n\n next \n' + text },
+    { type: 'image', id: 'photo' }
+  ] });
+  const t = () => '1 image';
+  assert.equal(hook.noteSnippetText(t, note), 'next ' + text.slice(0, 155) + ' · 1 image');
+  assert.equal(hook.noteSnippetText(t, { ...note, title: 'Title' }), 'Header next ' + text.slice(0, 148) + ' · 1 image');
+});
+
 test('fitContent returns a single empty text block for empty content', () => {
   assert.deepEqual(fitContent([], 10), { content: [{ type: 'text', text: '' }], body: '' });
 });

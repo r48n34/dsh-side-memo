@@ -53,7 +53,7 @@ To remove it, use **Settings → Plugins** in DSH (or the equivalent `dsh plugin
 - **Copy and transfer:** Copy notes in one click; import or export notes as Excel workbooks.
 - **Right-click actions:** Right-click a memo — or press `Shift`+`F10` — for Open, Copy, Duplicate, favorite and Delete, without leaving the list. Delete asks for a second click, like the editor.
 - **Save locally:** Notes and images stay in your browser and are available across Sessions.
-- **Stays fast:** image data is read only when the notes panel or the pre-Session drawer first opens, never at plugin startup, and off-screen memo rows skip layout and paint when the chat column resizes. A 300-memo library stays responsive even with tens of megabytes of images.
+- **Fast startup** — Side Memo reads your library when you first open it or save a chat or prompt. Images load separately when the panel or drawer opens, so you can start writing a text memo while they load.
 
 ## Usage
 

@@ -5,14 +5,6 @@ window.__ModuleLoader__.load({
     var module = { exports: {} };
     var exports = module.exports;
     "use strict";
-    /**
-     * Side Memo — a toggleable right-side notes panel for DeepSeek Harness.
-     *
-     * The Client half registers one right-sidebar tab type (`side-memo`), its tab
-     * body and chip title, and a Session-header toggle. Notes keep their text in
-     * this browser's localStorage and their inline images in IndexedDB, shared
-     * across Sessions.
-     */
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.inject = void 0;
     exports.apply = apply;
@@ -20,8 +12,6 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     var PKG = 'dsh-side-memo';
     var NS = 'sideMemo';
-    // Deliberately not the generic `notes` kind: @zzerx/dsh-plugin-notes owns that
-    // kind in this profile (both are `extension` band, so a shared kind would throw).
     var KIND = 'side-memo';
     var STORAGE_KEY = 'dsh.side-memo.notes.v1';
     var IMAGE_DB_NAME = 'dsh-side-memo-images';
@@ -30,17 +20,10 @@ window.__ModuleLoader__.load({
     var MAX_NOTES = 300;
     var MAX_TITLE = 120;
     var MAX_BODY = 8000;
-    // Labels are short free-form tags. They are part of the notes payload, so
-    // they stay small and bounded: 12 per memo, 24 characters each.
     var MAX_LABELS = 12;
     var MAX_LABEL_LEN = 24;
-    // Images are kept out of the notes payload and out of localStorage: they
-    // live in IndexedDB and the note content stores only ordered block ids.
     var MAX_IMAGES = 20;
     var MAX_IMAGE_DIMENSION = 1400;
-    // A memo can show an image at any size between these bounds. The size is a
-    // display-only transform stored next to the block id; the bytes in IndexedDB
-    // are never re-encoded, so resetting is always lossless.
     var MIN_IMAGE_SIZE = 24;
     var MAX_IMAGE_SIZE = MAX_IMAGE_DIMENSION;
     var IMAGE_RESIZE_STEP = 8;
@@ -56,18 +39,11 @@ window.__ModuleLoader__.load({
     var XLSX_MAX_FILE_BYTES = 8 * 1024 * 1024;
     var XLSX_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
     var XLSX_MAX_ENTRIES = 64;
-    // Dragging a memo row onto the chat composer pastes the memo text there.
-    // The private MIME type identifies our payload, while text/plain keeps the
-    // drop usable by the browser's own editable targets.
     var MEMO_DRAG_MIME = 'application/x-dsh-side-memo';
     var MEMO_DRAG_VERSION = 1;
-    /** Mutable translate fallback; replaced with the bound namespace in apply. */
     var fallbackT = function (key) {
         return key;
     };
-    // ---------------------------------------------------------------------
-    // Dictionaries (zh is the key-set source of truth)
-    // ---------------------------------------------------------------------
     var zh = {
         'type.label': '侧边便签',
         'guide.title': '侧边便签',
@@ -134,7 +110,6 @@ window.__ModuleLoader__.load({
         'favorite.remove': '取消收藏',
         'favorite.pinned': '已收藏并置顶',
         'favorite.unpinned': '已取消收藏',
-        // Right-click menu on a memo row.
         'menu.label': '便签操作',
         'menu.open': '打开',
         'menu.duplicate': '复制一份',
@@ -160,7 +135,6 @@ window.__ModuleLoader__.load({
         'image.size': '尺寸 {width} × {height}',
         'image.resetSize': '还原原始大小',
         'image.sizeReset': '已还原图片大小',
-        // Saving a whole conversation as a memo.
         'chat.create': '保存为便签',
         'chat.createAria': '把这段对话保存为便签',
         'chat.saved': '已保存为便签',
@@ -244,7 +218,6 @@ window.__ModuleLoader__.load({
         'favorite.remove': 'Remove from favorites',
         'favorite.pinned': 'Added to favorites and pinned to top',
         'favorite.unpinned': 'Removed from favorites',
-        // Right-click menu on a memo row.
         'menu.label': 'Memo actions',
         'menu.open': 'Open',
         'menu.duplicate': 'Duplicate',
@@ -270,7 +243,6 @@ window.__ModuleLoader__.load({
         'image.size': '{width} × {height}',
         'image.resetSize': 'Reset to original size',
         'image.sizeReset': 'Image size reset',
-        // Saving a whole conversation as a memo.
         'chat.create': 'Save chat as memo',
         'chat.createAria': 'Save this conversation as a memo',
         'chat.saved': 'Saved to memos',
@@ -288,9 +260,6 @@ window.__ModuleLoader__.load({
         'prompt.create': 'Save this prompt as memo',
         'prompt.createAria': 'Save this prompt as a memo'
     };
-    // ---------------------------------------------------------------------
-    // Styles (theme tokens only; literal colors are reserved for artwork)
-    // ---------------------------------------------------------------------
     var STYLE = [
         '.dsm-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;',
         'color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13.5px;line-height:1.45;background:transparent}',
@@ -350,9 +319,6 @@ window.__ModuleLoader__.load({
         '.dsm-row[draggable="true"]{cursor:grab}',
         '.dsm-row[draggable="true"]:active{cursor:grabbing}',
         '.dsm-row[data-dragging="true"]{opacity:.55;background:var(--dsw-alias-bg-layer-2)}',
-        // Rows far outside the panel viewport skip layout and paint; the intrinsic
-        // size keeps the scrollbar stable until a row has been rendered once. This
-        // is what keeps a 300-memo library cheap when the chat column re-layouts.
         '.dsm-row{content-visibility:auto;contain-intrinsic-size:auto 78px}',
         '.dsm-menu{position:absolute;z-index:20;min-width:172px;max-width:240px;padding:4px;box-sizing:border-box;',
         'display:flex;flex-direction:column;gap:1px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;',
@@ -520,9 +486,6 @@ window.__ModuleLoader__.load({
         '.dsm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;',
         'clip:rect(0,0,0,0);white-space:nowrap;border:0}'
     ].join('');
-    // ---------------------------------------------------------------------
-    // Icons (own artwork; no Harness Client primitive imports)
-    // ---------------------------------------------------------------------
     function IconBase(props) {
         var size = props.size === undefined ? 16 : props.size;
         var children = props.children;
@@ -546,7 +509,6 @@ window.__ModuleLoader__.load({
     function IconNote(props) {
         return h(IconBase, props, h('path', { d: 'M5.5 5.25A1.75 1.75 0 0 1 7.25 3.5h6.9L19 8.35v10.4a1.75 1.75 0 0 1-1.75 1.75h-10A1.75 1.75 0 0 1 5.5 18.75z' }), h('path', { d: 'M14 3.5v5h5' }), h('path', { d: 'M8.75 12.25h6.5' }), h('path', { d: 'M8.75 15.75h4.25' }));
     }
-    /** A speech bubble with memo lines: "turn this conversation into a memo". */
     function IconChatMemo(props) {
         return h(IconBase, props, h('path', { d: 'M4.75 6.25A2.5 2.5 0 0 1 7.25 3.75h9.5a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1-2.5 2.5h-6.4L5.5 19.5v-4.25h-.75a2.5 2.5 0 0 1-2.5-2.5z' }), h('path', { d: 'M8.5 7.75h7' }), h('path', { d: 'M8.5 10.75h4.5' }));
     }
@@ -590,15 +552,6 @@ window.__ModuleLoader__.load({
     function IconGroup(props) {
         return h(IconBase, props, h('path', { d: 'M4 6.5h4' }), h('path', { d: 'M4 12h4' }), h('path', { d: 'M4 17.5h4' }), h('path', { d: 'M11 6.5h9' }), h('path', { d: 'M11 12h9' }), h('path', { d: 'M11 17.5h9' }));
     }
-    // ---------------------------------------------------------------------
-    // Guide artwork
-    //
-    // The right sidebar's Start cards draw their own artwork on a 36px canvas
-    // with fixed colors rather than `currentColor` (DSH's own folder, browser
-    // and terminal cards do the same). This memo mark keeps the plugin's page
-    // + brand-blue motif from icon.svg, so the card no longer falls back to
-    // the generic placeholder cube.
-    // ---------------------------------------------------------------------
     var NOTE_PAGE_PATH = 'M12 5.5H21.5L26.5 10.5V28.3C26.5 29.5 25.5 30.5 24.3 30.5H12C10.8 30.5 9.5 29.5 9.5 28.3V7.7C9.5 6.5 10.8 5.5 12 5.5Z';
     function GuideNoteArtwork(props) {
         var size = props.size === undefined ? 36 : props.size;
@@ -620,9 +573,6 @@ window.__ModuleLoader__.load({
             strokeLinejoin: 'round'
         }), h('rect', { x: 13.6, y: 14.8, width: 8.4, height: 2.5, rx: 1.25, fill: '#4D6BFE' }), h('rect', { x: 13.6, y: 19.8, width: 5.6, height: 2.5, rx: 1.25, fill: '#5C79FF' }));
     }
-    // ---------------------------------------------------------------------
-    // Notes store (plain module state; localStorage is the only persistence)
-    // ---------------------------------------------------------------------
     function newNoteId() {
         try {
             var cryptoObject = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
@@ -631,7 +581,6 @@ window.__ModuleLoader__.load({
             }
         }
         catch (error) {
-            /* fall through to the timestamp id */
         }
         return 'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     }
@@ -643,13 +592,9 @@ window.__ModuleLoader__.load({
             }
         }
         catch (error) {
-            /* fall through to the timestamp id */
         }
         return 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     }
-    // A note is stored as plain text plus an ordered block list. Text blocks are
-    // the source of note.body (search, copy, export); image blocks reference an
-    // IndexedDB record and never contribute to body.
     function textBlocksForBody(body) {
         var lines = (typeof body === 'string' ? body.replace(/\r\n?/g, '\n') : '').split('\n');
         var blocks = [];
@@ -666,7 +611,6 @@ window.__ModuleLoader__.load({
         }
         return parts.join('\n');
     }
-    /** Truncate a block list to MAX_BODY characters of text without ever keeping a dangling image. */
     function fitContent(content, max) {
         var fitted = [];
         var used = 0;
@@ -720,7 +664,8 @@ window.__ModuleLoader__.load({
             }
         }
         if (blocks.length === 0) {
-            blocks = textBlocksForBody(typeof body === 'string' ? body.replace(/\r\n?/g, '\n') : '');
+            var text = typeof body === 'string' ? body.replace(/\r\n?/g, '\n').slice(0, MAX_BODY) : '';
+            return { body: text, content: textBlocksForBody(text) };
         }
         return fitContent(blocks, MAX_BODY);
     }
@@ -744,13 +689,6 @@ window.__ModuleLoader__.load({
     function imageCountLabel(t, count) {
         return t(count === 1 ? 'image.count.one' : 'image.count.other', { count: count, max: MAX_IMAGES });
     }
-    // ---------------------------------------------------------------------
-    // Image display size (the memo equivalent of a Photoshop transform box).
-    // The size is a pure presentation transform stored beside the block id;
-    // the image bytes in IndexedDB are never re-encoded, so resetting is
-    // always lossless and free.
-    // ---------------------------------------------------------------------
-    /** Unit vector for each resize handle: which axes it moves and in which sign. */
     var IMAGE_HANDLE_AXES = {
         nw: { x: -1, y: -1 },
         n: { x: 0, y: -1 },
@@ -761,7 +699,6 @@ window.__ModuleLoader__.load({
         sw: { x: -1, y: 1 },
         w: { x: -1, y: 0 }
     };
-    /** Clamp one display dimension into [MIN_IMAGE_SIZE, max]. */
     function clampImageDimension(value, max) {
         var rounded = Math.round(value);
         if (!(rounded > 0))
@@ -772,10 +709,6 @@ window.__ModuleLoader__.load({
             return max;
         return rounded;
     }
-    /**
-     * Normalize one stored display dimension. Returns 0 for anything that is not
-     * a positive finite number, which callers read as "size not set".
-     */
     function normalizeImageSize(value) {
         if (typeof value !== 'number' || !isFinite(value))
             return 0;
@@ -788,7 +721,6 @@ window.__ModuleLoader__.load({
             return MAX_IMAGE_SIZE;
         return rounded;
     }
-    /** Read the optional display size of a raw content block; both or nothing. */
     function normalizeImageBlockSize(raw) {
         if (raw === null || typeof raw !== 'object')
             return null;
@@ -799,7 +731,6 @@ window.__ModuleLoader__.load({
             return null;
         return { width: width, height: height };
     }
-    /** Display size of a normalized content block, or null when it is unset. */
     function imageBlockSize(block) {
         return normalizeImageBlockSize(block);
     }
@@ -818,19 +749,9 @@ window.__ModuleLoader__.load({
             return null;
         return { width: width, height: height };
     }
-    /** Fill the `{width}` / `{height}` placeholders of the size badge label. */
     function formatImageSizeLabel(template, size) {
         return template.replace('{width}', String(size.width)).replace('{height}', String(size.height));
     }
-    /**
-     * The resize math behind the transform handles.
-     *
-     * The default mode scales the box: every handle keeps the current aspect
-     * ratio (a corner takes the axis that moved more, an edge scales from its own
-     * axis). `free` (Shift) changes only the axes the handle owns, which is the
-     * "distort" mode. `fromCenter` (Alt) applies the pointer delta on both sides
-     * of the center, so the box grows by twice the delta.
-     */
     function resizeImageBox(input) {
         var axes = IMAGE_HANDLE_AXES[input.handle];
         if (axes === undefined)
@@ -863,9 +784,6 @@ window.__ModuleLoader__.load({
         else {
             factor = axes.x !== 0 ? factorX : factorY;
         }
-        // A degenerate factor (NaN) means the drag maths broke down, not that the
-        // user asked for an unchanged box: non-positive factors are clamped to the
-        // smallest allowed scale below, which is what shrinking past zero means.
         if (!isFinite(factor))
             factor = 1;
         var smallest = Math.max(MIN_IMAGE_SIZE / width, MIN_IMAGE_SIZE / height);
@@ -879,11 +797,6 @@ window.__ModuleLoader__.load({
             height: clampImageDimension(height * factor, limitHeight)
         };
     }
-    /**
-     * Canonical label text: no leading `#`, no separators or control characters,
-     * collapsed whitespace, bounded length. Returns '' when nothing usable
-     * remains.
-     */
     function normalizeLabel(value) {
         if (typeof value !== 'string')
             return '';
@@ -898,15 +811,15 @@ window.__ModuleLoader__.load({
     function normalizeLabels(list) {
         var source = Array.isArray(list) ? list : [];
         var labels = [];
-        var seen = {};
+        var seen = new Set();
         for (var index = 0; index < source.length && labels.length < MAX_LABELS; index += 1) {
             var label = normalizeLabel(source[index]);
             if (label === '')
                 continue;
             var key = label.toLocaleLowerCase();
-            if (seen[key] === true)
+            if (seen.has(key))
                 continue;
-            seen[key] = true;
+            seen.add(key);
             labels.push(label);
         }
         return labels;
@@ -927,6 +840,36 @@ window.__ModuleLoader__.load({
                 return true;
         }
         return false;
+    }
+    function groupNotesByLabel(notes) {
+        var groups = new Map();
+        for (var note of notes) {
+            for (var label of note.labels.length === 0 ? [''] : note.labels) {
+                var key = label === '' ? 'untagged' : 'label:' + label.toLocaleLowerCase();
+                var group = groups.get(key);
+                if (group === undefined) {
+                    group = { key: key, label: label, untagged: label === '', notes: [] };
+                    groups.set(key, group);
+                }
+                group.notes.push(note);
+            }
+        }
+        return Array.from(groups.values());
+    }
+    var searchCache = new WeakMap();
+    function searchableText(note, imageLabel) {
+        var cached = searchCache.get(note);
+        if (cached?.imageLabel === imageLabel)
+            return cached.text;
+        var text = note.title + '\n' + note.body;
+        if (note.labels.length > 0) {
+            text += '\n' + note.labels.join(' ') + '\n#' + note.labels.join('\n#');
+        }
+        if (noteImageCount(note) > 0)
+            text += '\n' + imageLabel;
+        text = text.toLocaleLowerCase();
+        searchCache.set(note, { imageLabel: imageLabel, text: text });
+        return text;
     }
     function normalizeNote(input) {
         if (input === null || typeof input !== 'object')
@@ -951,10 +894,6 @@ window.__ModuleLoader__.load({
             labels: normalizeLabels(value.labels)
         };
     }
-    // ---------------------------------------------------------------------
-    // Image records (IndexedDB). Notes stay in localStorage; image payloads do
-    // not, because a handful of screenshots would exhaust the localStorage quota.
-    // ---------------------------------------------------------------------
     function openImageDb() {
         return new Promise(function (resolve, reject) {
             var indexed = typeof indexedDB !== 'undefined' ? indexedDB : undefined;
@@ -982,7 +921,6 @@ window.__ModuleLoader__.load({
                         db.close();
                     }
                     catch (error) {
-                        /* ignore */
                     }
                 };
                 resolve(db);
@@ -1113,7 +1051,6 @@ window.__ModuleLoader__.load({
                     URL.revokeObjectURL(url);
                 }
                 catch (error) {
-                    /* ignore */
                 }
                 reject(new Error('Image could not be decoded'));
             };
@@ -1150,7 +1087,6 @@ window.__ModuleLoader__.load({
                 source.close();
             }
             catch (error) {
-                /* ignore */
             }
             return;
         }
@@ -1158,13 +1094,8 @@ window.__ModuleLoader__.load({
             URL.revokeObjectURL(source.url);
         }
         catch (error) {
-            /* ignore */
         }
     }
-    /**
-     * Downscale and re-encode a pasted image into a compact data URL.
-     * Resolves to {ok:true, src, width, height, name} or {ok:false, reason}.
-     */
     function prepareImageFile(file) {
         return Promise.resolve().then(function () {
             if (file === null || typeof file !== 'object' || typeof file.type !== 'string' || file.type.indexOf('image/') !== 0) {
@@ -1276,7 +1207,6 @@ window.__ModuleLoader__.load({
                 return false;
             if (navigator.clipboard === undefined || typeof navigator.clipboard.write !== 'function')
                 return false;
-            // Clipboard consumers expect image/png; stored memos are usually WebP.
             return dataUrlToPngBlob(dataUrl).then(function (blob) {
                 if (blob === null)
                     return false;
@@ -1290,6 +1220,14 @@ window.__ModuleLoader__.load({
             return false;
         });
     }
+    function storedNote(note) {
+        for (var block of note.content) {
+            if (block.type === 'image' || block.text.includes('\n'))
+                return note;
+        }
+        var { content, ...plain } = note;
+        return plain;
+    }
     function createNotesStore() {
         var notes = [];
         var images = {};
@@ -1297,23 +1235,14 @@ window.__ModuleLoader__.load({
         var imagesAvailable = true;
         var saveFailed = false;
         var imageDb = null;
-        var snapshot = {
-            notes: notes,
-            images: images,
-            imagesReady: imagesReady,
-            imagesAvailable: imagesAvailable,
-            saveFailed: saveFailed
-        };
+        var snapshot;
         var listeners = new Set();
         var saveTimer;
+        function capture() {
+            return { notes, images, imagesReady, imagesAvailable, saveFailed };
+        }
         function emit() {
-            snapshot = {
-                notes: notes,
-                images: images,
-                imagesReady: imagesReady,
-                imagesAvailable: imagesAvailable,
-                saveFailed: saveFailed
-            };
+            snapshot = capture();
             listeners.forEach(function (listener) {
                 try {
                     listener();
@@ -1323,48 +1252,30 @@ window.__ModuleLoader__.load({
                 }
             });
         }
+        var dirty = false;
         function write() {
             if (saveTimer !== undefined) {
                 clearTimeout(saveTimer);
                 saveTimer = undefined;
             }
-            if (typeof localStorage === 'undefined') {
-                if (!saveFailed) {
-                    saveFailed = true;
-                    emit();
-                }
+            if (!dirty)
                 return;
-            }
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, notes: notes }));
-                if (saveFailed) {
-                    saveFailed = false;
-                    emit();
-                }
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, notes: notes.map(storedNote) }));
+                dirty = false;
             }
             catch (error) {
-                if (!saveFailed) {
-                    saveFailed = true;
-                    emit();
-                }
+            }
+            if (saveFailed !== dirty) {
+                saveFailed = dirty;
+                emit();
             }
         }
         function schedule() {
+            dirty = true;
             if (saveTimer !== undefined)
                 clearTimeout(saveTimer);
-            saveTimer = setTimeout(function () {
-                saveTimer = undefined;
-                write();
-            }, SAVE_DELAY_MS);
-        }
-        function referencedImageIds() {
-            var referenced = {};
-            for (var index = 0; index < notes.length; index += 1) {
-                var ids = noteImageIds(notes[index]);
-                for (var at = 0; at < ids.length; at += 1)
-                    referenced[ids[at]] = true;
-            }
-            return referenced;
+            saveTimer = setTimeout(write, SAVE_DELAY_MS);
         }
         function imageBytes() {
             var total = 0;
@@ -1408,33 +1319,31 @@ window.__ModuleLoader__.load({
                 schedule();
             }
         }
-        /** Delete stored image records that no memo references anymore. */
         function collectOrphans() {
-            if (!imagesAvailable)
+            if (!imagesAvailable || imageDb === null || !canCollectImages)
                 return Promise.resolve();
-            var referenced = referencedImageIds();
-            var orphans = Object.keys(images).filter(function (id) {
-                return referenced[id] !== true;
-            });
-            if (orphans.length === 0)
+            var orphans = new Set(Object.keys(images));
+            if (orphans.size === 0)
                 return Promise.resolve();
-            var db = imageDb;
-            var deletion = db === null ? Promise.resolve() : deleteImageRecords(db, orphans);
-            return deletion.then(function () {
-                // Remove only the records this call actually deleted. Rebuilding the
-                // map from the pre-await `referenced` snapshot could drop an image that
-                // a concurrent addImage inserted while the delete was in flight.
-                var next = {};
-                var keys = Object.keys(images);
-                for (var index = 0; index < keys.length; index += 1) {
-                    if (orphans.indexOf(keys[index]) < 0)
-                        next[keys[index]] = images[keys[index]];
+            for (var note of notes) {
+                for (var block of note.content) {
+                    if (block.type === 'image')
+                        orphans.delete(block.id);
                 }
+                if (orphans.size === 0)
+                    return Promise.resolve();
+            }
+            write();
+            if (saveFailed)
+                return Promise.resolve();
+            return deleteImageRecords(imageDb, Array.from(orphans)).then(function () {
+                var next = { ...images };
+                for (var id of orphans)
+                    delete next[id];
                 images = next;
-                emit();
+                if (imagesReady)
+                    emit();
             }, function () {
-                // Leave the records for a later attempt; the in-memory budget still
-                // counts them, so a stuck delete cannot silently lose image data.
             });
         }
         function persistImage(clean) {
@@ -1455,8 +1364,6 @@ window.__ModuleLoader__.load({
             });
         }
         function addImage(record) {
-            // The image cache is lazy, but an insert still needs the open database
-            // handle and the in-memory budget, so force hydration before writing.
             return ensureImages().then(function () {
                 if (!imagesAvailable)
                     return { ok: false, reason: 'unavailable' };
@@ -1474,12 +1381,8 @@ window.__ModuleLoader__.load({
             });
         }
         var imagesRequest = null;
-        /**
-         * Open the image database on first use instead of at plugin boot. Records
-         * can be tens of megabytes, and most Sessions never open the notes surface,
-         * so this work belongs to the panel mount rather than to `apply()`.
-         */
         function ensureImages() {
+            ensureLoaded();
             if (imagesRequest === null)
                 imagesRequest = loadImages();
             return imagesRequest;
@@ -1497,23 +1400,7 @@ window.__ModuleLoader__.load({
                 }
                 images = map;
                 sanitizeNoteImages();
-                var referenced = referencedImageIds();
-                var orphans = Object.keys(images).filter(function (id) {
-                    return referenced[id] !== true;
-                });
-                if (orphans.length === 0 || imageDb === null)
-                    return undefined;
-                return deleteImageRecords(imageDb, orphans).then(function () {
-                    var next = {};
-                    var keys = Object.keys(images);
-                    for (var index = 0; index < keys.length; index += 1) {
-                        if (referenced[keys[index]] === true)
-                            next[keys[index]] = images[keys[index]];
-                    }
-                    images = next;
-                }, function () {
-                    /* keep orphan records instead of risking a failed cleanup */
-                });
+                return collectOrphans();
             }).catch(function (error) {
                 imagesAvailable = false;
                 images = {};
@@ -1523,27 +1410,36 @@ window.__ModuleLoader__.load({
                 emit();
             });
         }
-        try {
-            if (typeof localStorage === 'undefined') {
-                saveFailed = true;
-            }
-            else {
+        var canCollectImages = false;
+        function ensureLoaded() {
+            if (snapshot !== undefined)
+                return snapshot;
+            try {
                 var raw = localStorage.getItem(STORAGE_KEY);
                 if (raw !== null && raw !== '') {
                     var parsed = JSON.parse(raw);
-                    var entries = parsed !== null && typeof parsed === 'object' && Array.isArray(parsed.notes) ? parsed.notes : [];
-                    notes = entries.map(normalizeNote).filter(function (note) {
-                        return note !== undefined;
-                    }).slice(0, MAX_NOTES);
+                    if (!Array.isArray(parsed?.notes))
+                        throw new Error('Invalid notes library');
+                    for (var entry of parsed.notes) {
+                        if (notes.length >= MAX_NOTES)
+                            break;
+                        var loaded = normalizeNote(entry);
+                        if (loaded !== undefined)
+                            notes.push(loaded);
+                    }
+                    canCollectImages = notes.length === parsed.notes.length;
+                }
+                else {
+                    canCollectImages = true;
                 }
             }
+            catch (error) {
+                saveFailed = true;
+                notes = [];
+            }
+            snapshot = capture();
+            return snapshot;
         }
-        catch (error) {
-            saveFailed = true;
-            notes = [];
-        }
-        emit();
-        // Images hydrate on first panel/drawer mount (see ensureImages), not here.
         return {
             subscribe: function (listener) {
                 listeners.add(listener);
@@ -1551,18 +1447,18 @@ window.__ModuleLoader__.load({
                     listeners.delete(listener);
                 };
             },
-            getSnapshot: function () {
-                return snapshot;
-            },
-            create: function () {
+            getSnapshot: ensureLoaded,
+            create: function (draft) {
+                ensureLoaded();
                 if (notes.length >= MAX_NOTES)
                     return undefined;
                 var now = Date.now();
+                var body = (draft?.body ?? '').replace(/\r\n?/g, '\n').slice(0, MAX_BODY);
                 var note = {
                     id: newNoteId(),
-                    title: '',
-                    body: '',
-                    content: [{ type: 'text', text: '' }],
+                    title: (draft?.title ?? '').slice(0, MAX_TITLE),
+                    body: body,
+                    content: textBlocksForBody(body),
                     createdAt: now,
                     updatedAt: now,
                     favorite: false,
@@ -1574,6 +1470,7 @@ window.__ModuleLoader__.load({
                 return note;
             },
             update: function (id, patch) {
+                ensureLoaded();
                 var index = -1;
                 for (var at = 0; at < notes.length; at += 1) {
                     if (notes[at].id === id) {
@@ -1594,10 +1491,7 @@ window.__ModuleLoader__.load({
                 else {
                     shaped = { content: current.content, body: current.body };
                 }
-                // Only trim image references once the local cache has actually loaded:
-                // before that (or after a failed image-store load) the cache is empty
-                // and dropping the references would permanently delete the memos' images.
-                if (imagesReady && imagesAvailable) {
+                if (imagesReady && imagesAvailable && shaped.content !== current.content) {
                     var keptContent = [];
                     for (var blockIndex = 0; blockIndex < shaped.content.length; blockIndex += 1) {
                         var block = shaped.content[blockIndex];
@@ -1620,7 +1514,7 @@ window.__ModuleLoader__.load({
                     createdAt: current.createdAt,
                     updatedAt: Date.now(),
                     favorite: typeof patch.favorite === 'boolean' ? patch.favorite : current.favorite === true,
-                    labels: patch.labels !== undefined ? normalizeLabels(patch.labels) : normalizeLabels(current.labels)
+                    labels: patch.labels !== undefined ? normalizeLabels(patch.labels) : current.labels
                 };
                 notes = notes.slice(0, index).concat([next], notes.slice(index + 1));
                 schedule();
@@ -1628,6 +1522,7 @@ window.__ModuleLoader__.load({
                 return next;
             },
             setFavorite: function (id, favorite) {
+                ensureLoaded();
                 var index = -1;
                 for (var at = 0; at < notes.length; at += 1) {
                     if (notes[at].id === id) {
@@ -1654,6 +1549,7 @@ window.__ModuleLoader__.load({
                 return next;
             },
             duplicate: function (id) {
+                ensureLoaded();
                 var index = -1;
                 for (var at = 0; at < notes.length; at += 1) {
                     if (notes[at].id === id) {
@@ -1694,6 +1590,7 @@ window.__ModuleLoader__.load({
                 return copy;
             },
             remove: function (id) {
+                ensureLoaded();
                 var next = notes.filter(function (note) {
                     return note.id !== id;
                 });
@@ -1706,6 +1603,7 @@ window.__ModuleLoader__.load({
                 return true;
             },
             importMany: function (entries) {
+                ensureLoaded();
                 var now = Date.now();
                 var remaining = MAX_NOTES - notes.length;
                 var added = [];
@@ -1743,20 +1641,13 @@ window.__ModuleLoader__.load({
                 }
                 return { added: added.length, skipped: skipped, limit: limit };
             },
-            flush: function () {
-                if (saveTimer !== undefined)
-                    write();
-            },
+            flush: write,
             addImage: addImage,
             ensureImages: ensureImages,
             collectOrphans: collectOrphans,
             limits: { maxNotes: MAX_NOTES, maxTitle: MAX_TITLE, maxBody: MAX_BODY, maxImages: MAX_IMAGES }
         };
     }
-    // ---------------------------------------------------------------------
-    // Rich editor DOM bridge: contenteditable tree <-> ordered content blocks.
-    // The DOM is the editing surface; the store only ever sees serialized blocks.
-    // ---------------------------------------------------------------------
     var EDITOR_BLOCK_TAGS = { DIV: true, P: true, LI: true, H1: true, H2: true, H3: true, BLOCKQUOTE: true };
     function readEditorState(root) {
         var blocks = [];
@@ -1788,7 +1679,6 @@ window.__ModuleLoader__.load({
             if (node.nodeType !== 1)
                 return;
             var element = node;
-            // Selection chrome (handles, size badge) is decoration, never text.
             if (typeof element.getAttribute === 'function' && element.getAttribute('data-image-chrome') !== null)
                 return;
             var tag = element.tagName.toUpperCase();
@@ -1837,8 +1727,6 @@ window.__ModuleLoader__.load({
             var node = root.childNodes[index];
             var blockElement = node.nodeType === 1 ? node : null;
             if (blockElement !== null && blockElement.tagName.toUpperCase() === 'BR') {
-                // Browsers occasionally leave a bare <br> between block level lines;
-                // it is a placeholder, not an extra blank line.
                 if (pendingHasContent)
                     consumeInline(node);
                 continue;
@@ -1886,11 +1774,6 @@ window.__ModuleLoader__.load({
             return;
         badge.textContent = size === null ? '' : formatImageSizeLabel(block.dsmSizeTemplate || DEFAULT_IMAGE_CHROME.size, size);
     }
-    /**
-     * Apply (or clear) the display size of one image block. The size lives in
-     * `data-image-size` on the img so the serializer can read it back; the inline
-     * width + aspect-ratio keep the picture undistorted when the panel is narrow.
-     */
     function applyImageDisplaySize(block, image, size) {
         var host = block;
         if (size === null) {
@@ -1973,8 +1856,6 @@ window.__ModuleLoader__.load({
                     root.appendChild(createImageBlockElement(record, removeLabel, altLabel, chrome, size));
                     continue;
                 }
-                // Keep the reference alive even when its bytes cannot be read right
-                // now, otherwise the next save would silently drop the image.
                 var placeholder = document.createElement('div');
                 placeholder.className = 'dsm-image-block dsm-image-missing';
                 placeholder.setAttribute('contenteditable', 'false');
@@ -2046,9 +1927,6 @@ window.__ModuleLoader__.load({
             var leadingText = blockElement.textContent !== '' || blockElement.querySelector('img') !== null;
             var fragmentHasContent = fragment !== null && (fragment.textContent !== '' || fragment.querySelector('img') !== null);
             if (!leadingText && blockElement.parentNode !== null) {
-                // Caret was at offset 0 of a non-empty line: extracting put the whole
-                // line into `fragment`, so replace the now-empty block rather than
-                // treating it as an empty block and silently discarding that text.
                 blockElement.parentNode.replaceChild(imageBlock, blockElement);
                 if (imageBlock.parentNode !== null)
                     imageBlock.parentNode.insertBefore(tail, imageBlock.nextSibling);
@@ -2085,7 +1963,6 @@ window.__ModuleLoader__.load({
             }
         }
         catch (error) {
-            /* caret placement is best effort */
         }
         root.focus();
     }
@@ -2122,10 +1999,8 @@ window.__ModuleLoader__.load({
             }
         }
         catch (error) {
-            /* ignore */
         }
     }
-    // A safe React 18 external-store binding (the shipped React is 18.2).
     var useSyncExternalStore = typeof React.useSyncExternalStore === 'function'
         ? React.useSyncExternalStore
         : function useLegacyStore(subscribe, getSnapshot) {
@@ -2139,12 +2014,6 @@ window.__ModuleLoader__.load({
             }, [subscribe, getSnapshot]);
             return state[0];
         };
-    // ---------------------------------------------------------------------
-    // Panel surfaces: the session-scoped right-sidebar tab, plus a frame-level
-    // drawer used while no Session exists yet (the right sidebar only has a
-    // surface once a Session is on screen).
-    // ---------------------------------------------------------------------
-    /** Boolean store for the frame-level drawer, shared by the header toggle and the drawer. */
     function createDrawerStore() {
         var open = false;
         var listeners = new Set();
@@ -2159,6 +2028,7 @@ window.__ModuleLoader__.load({
             });
         }
         return {
+            editingId: null,
             subscribe: function (listener) {
                 listeners.add(listener);
                 return function () {
@@ -2181,13 +2051,6 @@ window.__ModuleLoader__.load({
             }
         };
     }
-    /**
-     * One-shot "open this memo" hand-off used by the chat-memo button.
-     *
-     * It is a store rather than local state because the notes surface may not be
-     * mounted yet when the memo is written: the button reveals the panel first,
-     * and the notes body picks the request up as it mounts.
-     */
     function createOpenRequestStore() {
         var requested = null;
         var listeners = new Set();
@@ -2220,7 +2083,6 @@ window.__ModuleLoader__.load({
             }
         };
     }
-    /** Inert store for notes surfaces rendered without a chat-memo hand-off. */
     var nullOpenRequest = {
         subscribe: function () {
             return function () { };
@@ -2230,16 +2092,10 @@ window.__ModuleLoader__.load({
         },
         set: function () { }
     };
-    // ---------------------------------------------------------------------
-    // Chat → memo: condense the visible conversation into one memo draft.
-    // ---------------------------------------------------------------------
-    // The title comes from the first user message; long prompts make hostile
-    // titles, so cap the derived title well below the stored MAX_TITLE.
     var CHAT_MEMO_TITLE_MAX = 80;
     function chatMemoText(value) {
         return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
     }
-    /** Join the text entries of one chat block list (images, tools, reasoning skipped). */
     function chatMemoBlocks(value, key) {
         if (!Array.isArray(value))
             return '';
@@ -2256,10 +2112,6 @@ window.__ModuleLoader__.load({
         }
         return parts.join('\n\n');
     }
-    /**
-     * Reduce visible chat nodes to ordered user/assistant text turns.
-     * `mode` "prompts" keeps only what the user sent.
-     */
     function chatMemoEntries(nodes, mode) {
         var entries = [];
         if (!Array.isArray(nodes))
@@ -2277,12 +2129,12 @@ window.__ModuleLoader__.load({
                 text = chatMemoBlocks(data.content, 'type');
             }
             else if (kind === 'assistant' || kind === 'assistant-step') {
+                if (mode === 'prompts')
+                    continue;
                 role = 'assistant';
                 text = chatMemoBlocks(data.blocks, 'kind');
             }
             if (role === null || text === '')
-                continue;
-            if (mode === 'prompts' && role !== 'user')
                 continue;
             entries.push({ role: role, text: text });
         }
@@ -2303,65 +2155,37 @@ window.__ModuleLoader__.load({
         }
         return labels.fallbackTitle;
     }
-    function chatMemoBody(entries, labels) {
-        var parts = [];
-        for (var index = 0; index < entries.length; index += 1) {
-            parts.push(chatMemoHeading(entries[index], labels) + entries[index].text);
-        }
-        return parts.join('\n\n');
-    }
-    /**
-     * Build the memo title/body for one conversation. Returns null when the chat
-     * holds no user or assistant text (blank session, tools only, …).
-     *
-     * Transcripts are bounded twice: whole turns are dropped from the old end
-     * until the body fits MAX_BODY, and a single oversized turn keeps its tail so
-     * the newest words survive. `truncated` reports either adjustment.
-     *
-     * `mode` "prompts" saves only the user's messages; the title still comes from
-     * the first prompt, and a chat with no prompts returns null.
-     */
     function chatMemoDraft(nodes, labels, mode) {
         var entries = chatMemoEntries(nodes, mode);
         if (entries.length === 0)
             return null;
-        var maxBody = MAX_BODY;
-        var kept = entries.slice();
+        var parts = [];
+        var remaining = MAX_BODY;
         var truncated = false;
-        var body = chatMemoBody(kept, labels);
-        while (body.length > maxBody && kept.length > 1) {
-            kept.shift();
-            truncated = true;
-            body = chatMemoBody(kept, labels);
-        }
-        if (body.length > maxBody) {
-            var last = kept[0];
-            var room = maxBody - chatMemoHeading(last, labels).length;
-            if (room > 0 && last.text.length > room) {
-                kept = [{ role: last.role, text: last.text.slice(last.text.length - room) }];
+        for (var index = entries.length - 1; index >= 0; index -= 1) {
+            var entry = entries[index];
+            var heading = chatMemoHeading(entry, labels);
+            if (heading.length + entry.text.length > remaining) {
                 truncated = true;
-                body = chatMemoBody(kept, labels);
+                if (parts.length === 0) {
+                    var room = MAX_BODY - heading.length;
+                    parts.push(room > 0 ? heading + entry.text.slice(-room) : (heading + entry.text).slice(-MAX_BODY));
+                }
+                break;
             }
+            parts.push(heading + entry.text);
+            remaining -= heading.length + entry.text.length + 2;
         }
-        if (body.length > maxBody) {
-            body = body.slice(body.length - maxBody);
-            truncated = true;
-        }
+        var body = parts.reverse().join('\n\n');
         if (body.trim() === '')
             return null;
         return {
             title: chatMemoTitle(entries, labels),
             body: body,
-            messages: kept.length,
+            messages: parts.length,
             truncated: truncated
         };
     }
-    /**
-     * Memo title/body for one prompt captured from the transcript. The body keeps
-     * the prompt verbatim (only normalised line endings); the title is collapsed
-     * and capped, and an oversized prompt keeps its tail so a memo can never
-     * exceed the stored body limit.
-     */
     function promptMemoDraft(value, labels) {
         var text = chatMemoText(value);
         if (text === '')
@@ -2374,11 +2198,6 @@ window.__ModuleLoader__.load({
             truncated: body.length !== text.length
         };
     }
-    /**
-     * Read the Session the right sidebar can act on. `ctx.sidebarRight.mounted`
-     * is the observable of the on-screen Session — undefined while no Session is
-     * selected, and defined for a blank/new Session whose surface the seats mint.
-     */
     function readMountedSession(right) {
         try {
             if (right === undefined || right === null)
@@ -2392,7 +2211,6 @@ window.__ModuleLoader__.load({
             return undefined;
         }
     }
-    /** Stable useSyncExternalStore binding over the live `ctx.sidebarRight.mounted`. */
     function createMountedBinding(readRight) {
         function currentStore() {
             try {
@@ -2429,9 +2247,6 @@ window.__ModuleLoader__.load({
             }
         };
     }
-    // ---------------------------------------------------------------------
-    // Small shared helpers
-    // ---------------------------------------------------------------------
     function translateFor(props) {
         return typeof props.t === 'function' ? props.t : fallbackT;
     }
@@ -2469,25 +2284,25 @@ window.__ModuleLoader__.load({
             return t('image.memo');
         return t('editor.untitled');
     }
-    function noteSnippetText(t, note) {
+    function noteSnippetText(t, note, imageCount = noteImageCount(note)) {
         var lines = note.body.split('\n');
-        var nonEmpty = [];
-        for (var at = 0; at < lines.length; at += 1) {
-            var line = lines[at].trim();
-            if (line !== '')
-                nonEmpty.push(line);
-        }
+        var skipTitle = note.title.trim() === '';
         var base = '';
-        var start = note.title.trim() === '' ? 1 : 0;
-        if (nonEmpty.length > start)
-            base = nonEmpty.slice(start).join(' ').slice(0, 160);
-        var imageCount = noteImageCount(note);
+        for (var at = 0; at < lines.length && base.length < 160; at += 1) {
+            var line = lines[at].trim();
+            if (line === '')
+                continue;
+            if (skipTitle) {
+                skipTitle = false;
+                continue;
+            }
+            base = (base === '' ? line : base + ' ' + line).slice(0, 160);
+        }
         if (imageCount === 0)
             return base;
         var label = imageCountLabel(t, imageCount);
         return base === '' ? label : base + ' \u00b7 ' + label;
     }
-    /** Favorites first, then most recently updated. */
     function sortNotes(list) {
         return list.slice().sort(function (left, right) {
             var leftFavorite = left.favorite === true ? 1 : 0;
@@ -2497,11 +2312,6 @@ window.__ModuleLoader__.load({
             return right.updatedAt - left.updatedAt;
         });
     }
-    /**
-     * Fit a context menu inside its container. Coordinates are container-relative,
-     * so the menu flips above the anchor when it would overflow the bottom edge and
-     * is clamped to the container with a small margin on every side.
-     */
     function placeContextMenu(anchor, size, bounds, margin) {
         var gap = typeof margin === 'number' && isFinite(margin) ? Math.max(0, margin) : 4;
         var anchorX = typeof anchor.x === 'number' && isFinite(anchor.x) ? anchor.x : gap;
@@ -2517,7 +2327,6 @@ window.__ModuleLoader__.load({
         top = Math.min(Math.max(top, gap), Math.max(gap, boundHeight - height - gap));
         return { left: Math.round(left), top: Math.round(top) };
     }
-    /** One row of the memo context menu; keyboard focus is managed by the menu. */
     function contextMenuItem(key, label, icon, danger, onSelect) {
         return h('button', {
             type: 'button',
@@ -2571,18 +2380,6 @@ window.__ModuleLoader__.load({
         }
         return Promise.resolve(false);
     }
-    // ---------------------------------------------------------------------
-    // Dragging a memo into the chat composer
-    // ---------------------------------------------------------------------
-    //
-    // The chat composer belongs to the conversation plugin, so the memo list
-    // never touches its DOM: a dragged memo carries a private MIME payload, and
-    // the drop is handed to the composer's public InputActions face
-    // (captureInsertion + insertText), which turns it into one undoable text
-    // edit at the draft's caret. text/plain is included as well, so the same
-    // drag still works when the list is mounted where no composer actions are
-    // reachable (the pre-Session drawer) and the browser's native drop applies.
-    /** Text a memo drag carries: body first, then the title; empty means no drag. */
     function memoDragText(note) {
         if (note === null || note === undefined)
             return '';
@@ -2620,7 +2417,6 @@ window.__ModuleLoader__.load({
             dataTransfer.effectAllowed = 'copy';
         }
         catch (error) {
-            /* A browser may restrict payload writes; text/plain is the fallback. */
         }
         return payload;
     }
@@ -2654,7 +2450,6 @@ window.__ModuleLoader__.load({
             text: text
         };
     }
-    /** True when a drag carries our payload; `types` is readable before drop. */
     function memoDragTypesInclude(dataTransfer) {
         if (dataTransfer === null || dataTransfer === undefined)
             return false;
@@ -2671,7 +2466,6 @@ window.__ModuleLoader__.load({
         }
         return false;
     }
-    /** The composer's editable root, when it accepts text right now. */
     function editableComposerRoot(element) {
         if (element === null || element === undefined)
             return null;
@@ -2683,11 +2477,6 @@ window.__ModuleLoader__.load({
             return null;
         return root;
     }
-    /**
-     * The chat composer a drop landed on: the editable root itself, or the one
-     * inside the composer seat (dropping on the box's padding or buttons still
-     * counts as dropping on the chat box).
-     */
     function composerEditorFor(target) {
         if (target === null || target === undefined)
             return null;
@@ -2708,7 +2497,6 @@ window.__ModuleLoader__.load({
         }
         return null;
     }
-    /** What a drop event means for the memo list: paste, or stay hands-off. */
     function planMemoDrop(event) {
         if (event === null || event === undefined)
             return { kind: 'ignore' };
@@ -2722,11 +2510,6 @@ window.__ModuleLoader__.load({
             return { kind: 'ignore' };
         return { kind: 'insert', editor: editor, payload: payload };
     }
-    /**
-     * Paste memo text through InputActions. Returns false when the composer
-     * refused it (busy phase, stale draft revision, or the API is unavailable),
-     * so the caller can tell the user instead of losing the memo silently.
-     */
     function insertMemoIntoComposer(inputActions, text) {
         if (inputActions === null || inputActions === undefined)
             return false;
@@ -2750,9 +2533,6 @@ window.__ModuleLoader__.load({
             return false;
         }
     }
-    // ---------------------------------------------------------------------
-    // XLSX import / export (minimal self-contained OOXML reader and writer)
-    // ---------------------------------------------------------------------
     var CRC_TABLE = (function buildCrcTable() {
         var table = new Array(256);
         for (var index = 0; index < 256; index += 1) {
@@ -2777,7 +2557,6 @@ window.__ModuleLoader__.load({
     function decodeText(bytes) {
         return new TextDecoder('utf-8').decode(bytes);
     }
-    /** Build a store-only ZIP archive (OOXML parts are small enough). */
     function zipStore(files) {
         var localParts = [];
         var localOffsets = [];
@@ -2863,7 +2642,6 @@ window.__ModuleLoader__.load({
         var buffer = await new Response(stream).arrayBuffer();
         return new Uint8Array(buffer);
     }
-    /** Read the entries of a ZIP archive into a plain name -> bytes map. */
     async function readZip(buffer) {
         var bytes = new Uint8Array(buffer);
         var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -2978,7 +2756,6 @@ window.__ModuleLoader__.load({
     function xlsxCell(column, row, value, style) {
         return '<c r="' + column + row + '" t="inlineStr" s="' + style + '"><is><t xml:space="preserve">' + xmlEscape(value) + '</t></is></c>';
     }
-    /** Serialize notes into the smallest valid .xlsx workbook Excel accepts. */
     function buildXlsxNotes(notes) {
         var rows = [];
         var headers = ['Title', 'Body', 'Favorite', 'Labels', 'Created', 'Updated', 'Images'];
@@ -3178,7 +2955,6 @@ window.__ModuleLoader__.load({
         }
         return -1;
     }
-    /** Parse an .xlsx workbook into note-shaped rows. */
     async function parseXlsxNotes(buffer) {
         var files = await readZip(buffer);
         var sheetName = 'xl/worksheets/sheet1.xml';
@@ -3233,9 +3009,6 @@ window.__ModuleLoader__.load({
             };
         });
     }
-    // ---------------------------------------------------------------------
-    // Notes tab body
-    // ---------------------------------------------------------------------
     function NotesBody(props) {
         var t = translateFor(props);
         var notes = props.notes;
@@ -3298,7 +3071,6 @@ window.__ModuleLoader__.load({
         var labelNoticeState = React.useState('');
         var labelNotice = labelNoticeState[0];
         var setLabelNotice = labelNoticeState[1];
-        // Right-click menu on a memo row. Coordinates are relative to `.dsm-root`.
         var menuState = React.useState(null);
         var menu = menuState[0];
         var setMenu = menuState[1];
@@ -3313,14 +3085,9 @@ window.__ModuleLoader__.load({
         var menuReturnFocusRef = React.useRef(null);
         var openRequest = props.openRequest === undefined ? nullOpenRequest : props.openRequest;
         var requestedNoteId = useSyncExternalStore(openRequest.subscribe, openRequest.getSnapshot, openRequest.getSnapshot);
-        // Inline images live in IndexedDB and can be large. Hydrate them when this
-        // surface mounts (panel tab or pre-Session drawer), not at plugin boot.
         React.useEffect(function () {
             notes.ensureImages();
         }, [notes]);
-        // A memo created from the chat header asks to be opened here. The panel can
-        // mount after the request was filed, so the store is read on mount as well;
-        // the request is consumed exactly once.
         React.useEffect(function () {
             if (requestedNoteId === null)
                 return;
@@ -3342,102 +3109,55 @@ window.__ModuleLoader__.load({
             setNewId(null);
             setEditingId(requestedNoteId);
         }, [requestedNoteId, openRequest, snapshot.notes]);
+        var editing = editingId === null ? undefined : snapshot.notes.find(function (note) {
+            return note.id === editingId;
+        });
+        React.useLayoutEffect(function () {
+            const drawer = props.drawer;
+            if (drawer === undefined)
+                return;
+            drawer.editingId = editingId;
+            return function () { drawer.editingId = null; };
+        }, [props.drawer, editingId]);
+        var listNotes = editing === undefined ? snapshot.notes : null;
         var now = Date.now();
         var normalizedQuery = query.trim().toLocaleLowerCase();
         var labelFilterActive = activeLabels.length > 0;
         var filterActive = normalizedQuery !== '' || labelFilterActive;
+        var imageLabel = normalizedQuery === '' || listNotes === null ? '' : t('image.memo');
         var visibleNotes = React.useMemo(function () {
-            var list = snapshot.notes;
+            if (listNotes === null)
+                return [];
+            var list = listNotes;
+            if (activeLabels.length > 0) {
+                list = list.filter(function (note) {
+                    return activeLabels.every(function (label) { return noteHasLabel(note, label); });
+                });
+            }
             if (normalizedQuery !== '') {
                 var strippedQuery = normalizedQuery.charAt(0) === '#' ? normalizedQuery.slice(1) : '';
                 list = list.filter(function (note) {
-                    var labels = noteLabels(note);
-                    var haystack = note.title + '\n' + note.body;
-                    if (labels.length > 0) {
-                        haystack += '\n' + labels.join(' ');
-                        for (var at = 0; at < labels.length; at += 1)
-                            haystack += '\n#' + labels[at];
-                    }
-                    if (noteImageCount(note) > 0)
-                        haystack += '\n' + t('image.memo');
-                    var lower = haystack.toLocaleLowerCase();
-                    if (lower.indexOf(normalizedQuery) >= 0)
-                        return true;
-                    return strippedQuery !== '' && lower.indexOf(strippedQuery) >= 0;
-                });
-            }
-            if (activeLabels.length > 0) {
-                list = list.filter(function (note) {
-                    for (var at = 0; at < activeLabels.length; at += 1) {
-                        if (!noteHasLabel(note, activeLabels[at]))
-                            return false;
-                    }
-                    return true;
+                    var text = searchableText(note, imageLabel);
+                    return text.includes(normalizedQuery) || (strippedQuery !== '' && text.includes(strippedQuery));
                 });
             }
             return sortNotes(list);
-        }, [snapshot.notes, normalizedQuery, activeLabels, t]);
-        // Every label in use across the (unfiltered) collection, with counts, for
-        // the filter bar. Sorted by usage so the most useful chips come first.
+        }, [listNotes, normalizedQuery, activeLabels, imageLabel]);
         var allLabels = React.useMemo(function () {
-            var counts = {};
-            var spellings = {};
-            for (var index = 0; index < snapshot.notes.length; index += 1) {
-                var labels = noteLabels(snapshot.notes[index]);
-                for (var at = 0; at < labels.length; at += 1) {
-                    var key = labels[at].toLocaleLowerCase();
-                    if (spellings[key] === undefined)
-                        spellings[key] = labels[at];
-                    counts[key] = (counts[key] === undefined ? 0 : counts[key]) + 1;
-                }
-            }
-            return Object.keys(counts).map(function (key) {
-                return { label: spellings[key], count: counts[key] };
+            if (listNotes === null)
+                return [];
+            return groupNotesByLabel(listNotes).filter(function (group) {
+                return !group.untagged;
             }).sort(function (left, right) {
-                if (right.count !== left.count)
-                    return right.count - left.count;
-                return left.label.localeCompare(right.label);
+                return right.notes.length - left.notes.length || left.label.localeCompare(right.label);
             });
-        }, [snapshot.notes]);
-        // Sections for the grouped view: one per label seen in the visible rows
-        // (a memo with several labels appears under each of them), Untagged last.
+        }, [listNotes]);
         var labelGroups = React.useMemo(function () {
             if (!groupByLabels || visibleNotes.length === 0)
                 return null;
-            var order = [];
-            var seen = {};
-            for (var index = 0; index < visibleNotes.length; index += 1) {
-                var labels = noteLabels(visibleNotes[index]);
-                for (var at = 0; at < labels.length; at += 1) {
-                    var key = labels[at].toLocaleLowerCase();
-                    if (seen[key] === true)
-                        continue;
-                    seen[key] = true;
-                    order.push(labels[at]);
-                }
-            }
-            order.sort(function (left, right) {
-                return left.localeCompare(right);
+            return groupNotesByLabel(visibleNotes).sort(function (left, right) {
+                return Number(left.untagged) - Number(right.untagged) || left.label.localeCompare(right.label);
             });
-            var groups = [];
-            for (var position = 0; position < order.length; position += 1) {
-                var label = order[position];
-                groups.push({
-                    key: 'label:' + label.toLocaleLowerCase(),
-                    label: label,
-                    untagged: false,
-                    notes: visibleNotes.filter(function (note) {
-                        return noteHasLabel(note, label);
-                    })
-                });
-            }
-            var untagged = visibleNotes.filter(function (note) {
-                return noteLabels(note).length === 0;
-            });
-            if (untagged.length > 0) {
-                groups.push({ key: 'untagged', label: '', untagged: true, notes: untagged });
-            }
-            return groups;
         }, [groupByLabels, visibleNotes]);
         function toggleLabelFilter(label) {
             var target = String(label).toLocaleLowerCase();
@@ -3467,10 +3187,6 @@ window.__ModuleLoader__.load({
             setLabelNotice(text);
             setAnnounce(text);
         }
-        // Resolve the open memo from the store rather than from the render-time
-        // `editing` snapshot: a single interaction can issue several updates
-        // (blur-commit followed by a chip removal, a multi-part draft) and each
-        // one must start from the labels the previous one just wrote.
         function currentNote() {
             if (editing === undefined)
                 return undefined;
@@ -3579,22 +3295,11 @@ window.__ModuleLoader__.load({
                 return;
             }
             if (event.key === 'Escape') {
-                // First Escape clears a half-typed label; with nothing pending it
-                // bubbles to the editor, which closes as usual.
                 if (labelDraft !== '') {
                     event.stopPropagation();
                     setLabelDraft('');
                 }
                 setLabelNotice('');
-            }
-        }
-        var editing;
-        if (editingId !== null) {
-            for (var at = 0; at < snapshot.notes.length; at += 1) {
-                if (snapshot.notes[at].id === editingId) {
-                    editing = snapshot.notes[at];
-                    break;
-                }
             }
         }
         var menuTarget;
@@ -3606,7 +3311,6 @@ window.__ModuleLoader__.load({
                 }
             }
         }
-        // Drop the menu when its memo disappears (deleted elsewhere, imported over, ...).
         React.useEffect(function () {
             if (menu === null || menuTarget !== undefined)
                 return;
@@ -3614,7 +3318,6 @@ window.__ModuleLoader__.load({
             setMenuDeleteArmed(false);
             setMenuPosition(null);
         }, [menu, menuTarget, setMenu, setMenuDeleteArmed, setMenuPosition]);
-        // Measure after render so the menu can be clamped or flipped inside the panel.
         React.useLayoutEffect(function () {
             if (menu === null)
                 return;
@@ -3642,7 +3345,6 @@ window.__ModuleLoader__.load({
                 items[0].focus();
             }
             catch (error) {
-                // Focus is best effort; the menu still works with the mouse.
             }
         }, [menu]);
         React.useEffect(function () {
@@ -3741,31 +3443,26 @@ window.__ModuleLoader__.load({
                 clearTimeout(timer);
             };
         }, [deleteArmed, setDeleteArmed]);
-        React.useEffect(function () {
+        var editorReady = snapshot.imagesReady || editing === undefined || noteImageCount(editing) === 0;
+        React.useLayoutEffect(function () {
             var root = editorRef.current;
             if (root === null || editing === undefined) {
                 if (editing === undefined)
                     builtEditorRef.current = '';
                 return;
             }
-            var key = editing.id + ':' + (snapshot.imagesReady ? '1' : '0');
+            var key = editing.id + ':' + (editorReady ? '1' : '0');
             if (builtEditorRef.current === key)
                 return;
-            // A rebuilt tree has no live transform box and no live pointer drag.
             endImageDrag();
             clearImageSelection();
             builtEditorRef.current = key;
             buildEditorDom(root, editing, snapshot.images, t('image.remove'), t('image.unavailable'), t('image.memo'), chromeLabels());
-        }, [editing === undefined ? null : editing.id, snapshot.imagesReady]);
-        // Label editing state belongs to the open memo, never to the previous one.
+        }, [editing === undefined ? null : editing.id, editorReady]);
         React.useEffect(function () {
             setLabelDraft('');
             setLabelNotice('');
         }, [editing === undefined ? null : editing.id]);
-        // Editing a memo always lands the caret in its title: when one is opened
-        // and when the editor's New button switches to a fresh memo. The title
-        // input stays mounted across memo switches, so autoFocus alone is not
-        // enough for the redirect.
         React.useEffect(function () {
             if (editing === undefined)
                 return;
@@ -3781,27 +3478,20 @@ window.__ModuleLoader__.load({
                 clearTimeout(timer);
             };
         }, [labelNotice]);
-        // Drop filter chips whose label no longer exists (all notes carrying it
-        // were deleted or relabelled), otherwise the list would stay filtered by
-        // a chip the bar no longer shows.
         React.useEffect(function () {
-            if (activeLabels.length === 0)
+            if (listNotes === null || activeLabels.length === 0)
                 return;
-            var known = {};
-            for (var index = 0; index < allLabels.length; index += 1)
-                known[allLabels[index].label.toLocaleLowerCase()] = true;
+            var known = new Set(allLabels.map(function (group) { return group.key; }));
             var kept = activeLabels.filter(function (label) {
-                return known[label.toLocaleLowerCase()] === true;
+                return known.has('label:' + label.toLocaleLowerCase());
             });
             if (kept.length !== activeLabels.length)
                 setActiveLabels(kept);
-        }, [allLabels, activeLabels, setActiveLabels]);
-        // The group toggle is disabled once no labels exist; leaving grouping on
-        // would strand the list in a grouped view that cannot be switched off.
+        }, [listNotes, allLabels, activeLabels, setActiveLabels]);
         React.useEffect(function () {
-            if (groupByLabels && allLabels.length === 0)
+            if (listNotes !== null && groupByLabels && allLabels.length === 0)
                 setGroupByLabels(false);
-        }, [groupByLabels, allLabels]);
+        }, [listNotes, groupByLabels, allLabels]);
         React.useEffect(function () {
             if (!dragActive)
                 return undefined;
@@ -3815,17 +3505,12 @@ window.__ModuleLoader__.load({
                 window.removeEventListener('drop', reset);
             };
         }, [dragActive, setDragActive]);
-        // The memo list may live in a tab whose chat composer belongs to another
-        // plugin, so the window-level handlers below act only on our own drag
-        // payload and only when the drop lands on the chat composer.
         React.useEffect(function () {
             dropHandlerRef.current = function (event) {
                 var plan = planMemoDrop(event);
                 if (plan.kind !== 'insert')
                     return;
                 var inputActions = props.inputActions;
-                // Without composer actions (the pre-Session drawer) leave the drop to
-                // the browser: the same drag also carries text/plain.
                 if (inputActions === null || inputActions === undefined)
                     return;
                 event.preventDefault();
@@ -3863,7 +3548,6 @@ window.__ModuleLoader__.load({
                         event.dataTransfer.dropEffect = 'copy';
                     }
                     catch (error) {
-                        /* some engines keep dropEffect read-only */
                     }
                 }
                 if (composerHighlightRef.current !== editor) {
@@ -3908,7 +3592,7 @@ window.__ModuleLoader__.load({
             if (note.body.trim() === '' && note.title.trim() === '' && noteImageCount(note) === 0)
                 return;
             var id = note.id;
-            copyNoteContent(note, snapshot.images).then(function (ok) {
+            copyNoteContent(note, notes.getSnapshot().images).then(function (ok) {
                 reportCopy(id, ok);
             });
         }
@@ -3948,9 +3632,6 @@ window.__ModuleLoader__.load({
             setNewId(note.id);
             setEditingId(note.id);
         }
-        // The editor's New button redirects into a fresh memo. When the open memo
-        // is already the blank draft this button created, reuse it instead of
-        // stacking another empty memo; either way the caret goes to the title.
         function handleNewMemo() {
             if (editing === undefined)
                 return;
@@ -3968,7 +3649,6 @@ window.__ModuleLoader__.load({
                 input.focus();
             }
             catch (error) {
-                /* focusing is best effort */
             }
         }
         function openNote(id) {
@@ -4027,7 +3707,6 @@ window.__ModuleLoader__.load({
                 target.focus();
             }
             catch (error) {
-                /* focusing is best effort */
             }
         }
         function menuNote() {
@@ -4124,7 +3803,6 @@ window.__ModuleLoader__.load({
                 items[next].focus();
             }
             catch (error) {
-                /* focusing is best effort */
             }
         }
         function updateEditing(field, value) {
@@ -4155,7 +3833,6 @@ window.__ModuleLoader__.load({
                 }
             }
             catch (error) {
-                /* caret placement is best effort */
             }
         }
         function syncEditor() {
@@ -4164,9 +3841,6 @@ window.__ModuleLoader__.load({
                 return;
             var state = readEditorState(root);
             if (state.truncated && editing !== undefined) {
-                // IME input and execCommand insertions cannot be cancelled through
-                // beforeinput, so clip the DOM back to the stored limit instead of
-                // letting it diverge from what gets saved.
                 buildEditorDom(root, { content: state.content }, snapshot.images, t('image.remove'), t('image.unavailable'), t('image.memo'), chromeLabels());
                 moveCaretToEnd(root);
                 setAnnounce(t('editor.limit', { max: MAX_BODY }));
@@ -4204,7 +3878,8 @@ window.__ModuleLoader__.load({
             return files;
         }
         async function insertImageFiles(files, range) {
-            if (files.length === 0)
+            var root = editorRef.current;
+            if (files.length === 0 || root === null)
                 return;
             if (!snapshot.imagesReady) {
                 showTransfer('info', t('image.loading'));
@@ -4221,6 +3896,8 @@ window.__ModuleLoader__.load({
                     break;
                 }
                 var prepared = await prepareImageFile(files[index]);
+                if (editorRef.current !== root)
+                    return;
                 if (!prepared.ok) {
                     showTransfer('error', t(prepared.reason === 'tooLarge' ? 'image.tooLarge' : 'image.unsupported', { max: Math.round(MAX_IMAGE_FILE_BYTES / (1024 * 1024)) }));
                     continue;
@@ -4234,14 +3911,19 @@ window.__ModuleLoader__.load({
                     createdAt: Date.now()
                 };
                 var stored = await notes.addImage(record);
+                if (editorRef.current !== root) {
+                    if (stored.ok)
+                        notes.collectOrphans();
+                    return;
+                }
                 if (!stored.ok) {
                     showTransfer('error', t(stored.reason === 'budget' ? 'image.budget' : 'image.saveFailed'));
                     continue;
                 }
-                var root = editorRef.current;
-                if (root === null) {
+                if (currentImageCount() >= limits.maxImages) {
                     notes.collectOrphans();
-                    continue;
+                    showTransfer('info', t('image.limit', { max: limits.maxImages }));
+                    break;
                 }
                 if (range !== null) {
                     try {
@@ -4252,7 +3934,6 @@ window.__ModuleLoader__.load({
                         }
                     }
                     catch (error) {
-                        /* keep the current caret when the saved range is stale */
                     }
                 }
                 insertImageIntoEditor(root, stored.record, t('image.remove'), t('image.memo'), chromeLabels());
@@ -4269,7 +3950,6 @@ window.__ModuleLoader__.load({
                 return;
             }
             catch (error) {
-                /* fall through to a manual range insertion */
             }
             var selection = window.getSelection();
             if (selection === null || selection.rangeCount === 0)
@@ -4361,7 +4041,6 @@ window.__ModuleLoader__.load({
             document.execCommand('insertText', false, text);
             syncEditor();
         }
-        // ---- image transform: selection, drag resize, keyboard nudge ----------
         function chromeLabels() {
             return {
                 resize: t('image.resize'),
@@ -4393,7 +4072,6 @@ window.__ModuleLoader__.load({
             clearImageSelection();
             block.setAttribute('data-selected', 'true');
         }
-        /** Stored size, else the rendered box, else the intrinsic size fitted to the cap. */
         function imageSizeOfBlock(block) {
             var stored = parseImageSize(block.getAttribute('data-image-size'));
             if (stored !== null)
@@ -4504,7 +4182,6 @@ window.__ModuleLoader__.load({
                 window.addEventListener('pointercancel', onImageDragEnd);
             }
         }
-        /** Arrow keys nudge the selected image by IMAGE_RESIZE_STEP px. */
         function handleSelectedImageKeyDown(event) {
             var block = selectedImageBlock();
             if (block === null)
@@ -4647,7 +4324,6 @@ window.__ModuleLoader__.load({
                 return;
             if (event.key === 'Escape') {
                 event.preventDefault();
-                // Escape leaves the image transform box before it leaves the memo.
                 if (selectedImageBlock() !== null) {
                     clearImageSelection();
                     return;
@@ -4729,7 +4405,6 @@ window.__ModuleLoader__.load({
                         URL.revokeObjectURL(url);
                     }
                     catch (error) {
-                        /* the download has already started */
                     }
                 }, 4000);
                 showTransfer('success', t('xlsx.exported', { count: sorted.length }));
@@ -4740,6 +4415,12 @@ window.__ModuleLoader__.load({
                 showTransfer('error', t('xlsx.exportFailed'));
             }
         }
+        var rows = React.useMemo(function () {
+            var elements = new Map();
+            for (var note of visibleNotes)
+                elements.set(note, noteRow(note));
+            return elements;
+        }, [visibleNotes, copiedId, draggingId, notes, t, Math.floor(now / 60000)]);
         var notices = [];
         if (snapshot.saveFailed) {
             notices.push(h('p', { className: 'dsm-notice', key: 'storage' }, t('storage.failed')));
@@ -4840,9 +4521,10 @@ window.__ModuleLoader__.load({
             })), labelNotice === '' ? null : h('p', { className: 'dsm-notice dsm-label-notice' }, labelNotice), h('div', { className: 'dsm-editor-wrap' }, showPlaceholder
                 ? h('div', { className: 'dsm-editor-placeholder', 'aria-hidden': 'true' }, t('editor.bodyPlaceholder'))
                 : null, h('div', {
+                key: editing.id,
                 className: 'dsm-editor-body',
                 ref: editorRef,
-                contentEditable: snapshot.imagesReady,
+                contentEditable: editorReady,
                 role: 'textbox',
                 'aria-multiline': 'true',
                 'aria-label': t('editor.bodyPlaceholder'),
@@ -4881,8 +4563,8 @@ window.__ModuleLoader__.load({
         }
         function noteRow(note) {
             var title = noteTitleText(t, note);
-            var snippet = noteSnippetText(t, note);
             var imageTotal = noteImageCount(note);
+            var snippet = noteSnippetText(t, note, imageTotal);
             var copied = copiedId === note.id;
             var favorite = note.favorite === true;
             var labels = noteLabels(note);
@@ -4909,7 +4591,6 @@ window.__ModuleLoader__.load({
                     var x = event.clientX;
                     var y = event.clientY;
                     if (x === 0 && y === 0) {
-                        // Keyboard-triggered context menu: anchor it to the row instead of 0,0.
                         var rect = event.currentTarget.getBoundingClientRect();
                         x = rect.left + Math.min(24, rect.width / 2);
                         y = rect.bottom - 6;
@@ -4963,24 +4644,22 @@ window.__ModuleLoader__.load({
                 }
             }, copied ? h(IconCheck, { size: 16 }) : h(IconCopy, { size: 16 })));
         }
-        var rows = visibleNotes.map(noteRow);
         var emptyState = visibleNotes.length === 0
             ? h('div', { className: 'dsm-empty' }, h(IconNote, { size: 28, className: 'dsm-empty-icon' }), h('div', { className: 'dsm-empty-title' }, labelFilterActive
                 ? t('labels.emptyFiltered')
                 : normalizedQuery === '' ? t('empty.title') : t('search.empty', { query: query.trim() })), filterActive ? null : h('div', { className: 'dsm-empty-body' }, t('empty.body')))
             : null;
-        // Grouped view repeats a memo under each of its labels; Untagged comes last.
         var listContent = emptyState !== null
             ? emptyState
             : labelGroups === null
-                ? h('ul', { className: 'dsm-list' }, rows)
+                ? h('ul', { className: 'dsm-list' }, Array.from(rows.values()))
                 : labelGroups.map(function (group) {
                     return h('div', {
                         className: 'dsm-group',
                         key: group.key,
                         'data-label': group.untagged ? undefined : group.label,
                         'data-untagged': group.untagged ? 'true' : undefined
-                    }, h('div', { className: 'dsm-group-head' }, h('span', { className: 'dsm-group-head-icon' }, h(IconTag, { size: 12 })), h('span', { className: 'dsm-group-title' }, group.untagged ? t('labels.untagged') : '#' + group.label), h('span', { className: 'dsm-group-count' }, String(group.notes.length))), h('ul', { className: 'dsm-list' }, group.notes.map(noteRow)));
+                    }, h('div', { className: 'dsm-group-head' }, h('span', { className: 'dsm-group-head-icon' }, h(IconTag, { size: 12 })), h('span', { className: 'dsm-group-title' }, group.untagged ? t('labels.untagged') : '#' + group.label), h('span', { className: 'dsm-group-count' }, String(group.notes.length))), h('ul', { className: 'dsm-list' }, group.notes.map(function (note) { return rows.get(note); })));
                 });
         var countLabel;
         if (filterActive) {
@@ -5093,7 +4772,7 @@ window.__ModuleLoader__.load({
                 onClick: function () {
                     toggleLabelFilter(entry.label);
                 }
-            }, h('span', null, '#' + entry.label), h('span', { className: 'dsm-label-filter-count' }, String(entry.count)));
+            }, h('span', null, '#' + entry.label), h('span', { className: 'dsm-label-filter-count' }, String(entry.notes.length)));
         }), labelFilterActive
             ? h('button', {
                 type: 'button',
@@ -5106,9 +4785,6 @@ window.__ModuleLoader__.load({
             ? null
             : h('span', { className: 'dsm-foot-hint', title: t('drag.hint') }, t('drag.hint')), atLimit ? h('span', { title: t('limit.hint', { max: limits.maxNotes }) }, t('limit.reached', { max: limits.maxNotes })) : null), liveRegion, menuElement);
     }
-    // ---------------------------------------------------------------------
-    // Chip title and header toggle
-    // ---------------------------------------------------------------------
     function NotesTitle(props) {
         var tabInfo = props.useTabInfo();
         var title = tabInfo.tab.title;
@@ -5129,13 +4805,6 @@ window.__ModuleLoader__.load({
             }
         }, h(IconNote, { size: 16 }));
     }
-    /**
-     * "Save this conversation as a memo" header button.
-     *
-     * The chat snapshot hook only exists inside a Session-scope slot, so this
-     * wrapper renders nothing on hosts that do not supply it and defers the real
-     * button — whose hook calls must be unconditional — to a child component.
-     */
     function NotesChatMemo(props) {
         if (typeof props.useChat !== 'function')
             return null;
@@ -5156,11 +4825,6 @@ window.__ModuleLoader__.load({
         }
         return list;
     }
-    /**
-     * Menu body for "Save chat as memo". The chat subscription lives here so it
-     * exists only while the menu is open; the closed header button subscribes to
-     * nothing and therefore never re-renders when the conversation changes.
-     */
     function ChatMemoMenu(props) {
         var t = props.t;
         var chat = props.useChat(function (snapshot) {
@@ -5196,10 +4860,18 @@ window.__ModuleLoader__.load({
             }
         }, h('span', null, t('chat.menu.prompts')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.promptsNote'))));
     }
+    function saveChatDraft(props, draft) {
+        var notes = props.notes;
+        var note = notes.create(draft);
+        if (note === undefined)
+            return 'limit';
+        notes.flush();
+        props.openRequest.set(note.id);
+        props.reveal?.();
+        return notes.getSnapshot().saveFailed ? 'unsaved' : 'saved';
+    }
     function NotesChatMemoButton(props) {
         var t = translateFor(props);
-        var notes = props.notes;
-        var openRequest = props.openRequest;
         var feedbackState = React.useState('');
         var feedback = feedbackState[0];
         var setFeedback = feedbackState[1];
@@ -5221,9 +4893,6 @@ window.__ModuleLoader__.load({
                 clearTimeout(timer);
             };
         }, [feedback]);
-        // The header clips its own children, so the menu is fixed-positioned under
-        // the button and dismissed like a native menu: outside press, Escape, or
-        // any scroll/resize that would leave it floating in the wrong place.
         React.useEffect(function () {
             if (!menuOpen)
                 return undefined;
@@ -5268,29 +4937,19 @@ window.__ModuleLoader__.load({
                 setFeedback(mode === 'prompts' ? 'empty-prompts' : 'empty');
                 return;
             }
-            var note = notes.create();
-            if (note === undefined) {
-                setFeedback('limit');
-                return;
-            }
-            notes.update(note.id, { title: draft.title, body: draft.body });
-            notes.flush();
-            openRequest.set(note.id);
-            if (typeof props.reveal === 'function')
-                props.reveal();
-            setFeedback('saved');
+            setFeedback(saveChatDraft(props, draft));
         }
         var saved = feedback === 'saved';
         var failed = feedback !== '' && !saved;
-        var label = saved
-            ? t('chat.saved')
-            : feedback === 'limit'
-                ? t('chat.limit')
-                : feedback === 'empty-prompts'
-                    ? t('chat.emptyPrompts')
-                    : feedback === 'empty'
-                        ? t('chat.empty')
-                        : t('chat.create');
+        var label = feedback === 'unsaved' ? t('storage.failed')
+            : saved ? t('chat.saved')
+                : feedback === 'limit'
+                    ? t('chat.limit')
+                    : feedback === 'empty-prompts'
+                        ? t('chat.emptyPrompts')
+                        : feedback === 'empty'
+                            ? t('chat.empty')
+                            : t('chat.create');
         return h('div', { className: 'dsm-chat-memo', ref: rootRef }, h('button', {
             type: 'button',
             className: 'dsm-toggle',
@@ -5315,18 +4974,8 @@ window.__ModuleLoader__.load({
                 anchor: anchor,
                 onPick: take
             })
-            : null, h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, saved ? t('chat.saved') : ''));
+            : null, h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, feedback === '' ? '' : label));
     }
-    /**
-     * Quick "save this prompt as a memo" affordance.
-     *
-     * DSH renders a user message's action row itself and exposes no slot for it,
-     * so the button is fixed-positioned next to that row and follows the pointer
-     * from message to message. The prompt text is read from the
-     * `conversation.chat.user.content` slot anchor, and the button lives in the
-     * click-through `shell.overlay` layer so the message list's overflow and
-     * hover scopes cannot clip it.
-     */
     function NotesPromptMemo(props) {
         var t = translateFor(props);
         var labels = {
@@ -5334,10 +4983,6 @@ window.__ModuleLoader__.load({
             assistant: t('chat.assistant'),
             fallbackTitle: t('chat.fallbackTitle')
         };
-        var notes = props.notes;
-        var openRequest = props.openRequest;
-        var labelsRef = React.useRef(labels);
-        labelsRef.current = labels;
         var targetState = React.useState(null);
         var target = targetState[0];
         var setTarget = targetState[1];
@@ -5405,7 +5050,7 @@ window.__ModuleLoader__.load({
                 }
                 var content = item.querySelector('[data-slot="conversation.chat.user.content"]');
                 var text = content === null ? '' : content.innerText || content.textContent || '';
-                if (promptMemoDraft(text, labelsRef.current) === null)
+                if (text.trim() === '')
                     return null;
                 return {
                     text: text,
@@ -5424,13 +5069,16 @@ window.__ModuleLoader__.load({
                 var item = node.closest('[data-chat-flow-kind="user"]');
                 if (item === null)
                     return;
+                var related = elementOf(event.relatedTarget);
+                if (targetRef.current !== null && related !== null && item.contains(related))
+                    return;
                 var next = locate(item);
                 if (next === null)
                     return;
+                clearHide();
                 var current = targetRef.current;
                 if (current !== null && current.text === next.text && current.left === next.left && current.top === next.top)
                     return;
-                clearHide();
                 if (feedbackRef.current !== '')
                     setFeedback('');
                 setTarget(next);
@@ -5479,21 +5127,11 @@ window.__ModuleLoader__.load({
             var draft = promptMemoDraft(target.text, labels);
             if (draft === null)
                 return;
-            var note = notes.create();
-            if (note === undefined) {
-                setFeedback('limit');
-                return;
-            }
-            notes.update(note.id, { title: draft.title, body: draft.body });
-            notes.flush();
-            openRequest.set(note.id);
-            if (typeof props.reveal === 'function')
-                props.reveal();
-            setFeedback('saved');
+            setFeedback(saveChatDraft(props, draft));
         }
         var saved = feedback === 'saved';
         var failed = feedback !== '' && !saved;
-        var status = saved ? t('chat.saved') : feedback === 'limit' ? t('chat.limit') : '';
+        var status = saved ? t('chat.saved') : feedback === 'limit' ? t('chat.limit') : failed ? t('storage.failed') : '';
         if (target === null) {
             return h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, status);
         }
@@ -5503,25 +5141,13 @@ window.__ModuleLoader__.load({
             'data-side-memo-prompt-memo': 'true',
             'data-state': saved ? 'saved' : failed ? 'failed' : 'idle',
             style: { left: target.left + 'px', top: target.top + 'px' },
-            title: saved ? t('chat.saved') : t('prompt.create'),
-            'aria-label': t('prompt.createAria'),
+            title: status || t('prompt.create'),
+            'aria-label': status || t('prompt.createAria'),
             onClick: save,
             onPointerEnter: clearHide,
             onPointerLeave: scheduleHide
         }, saved ? h(IconCheck, { size: 13 }) : h(IconChatMemo, { size: 13 })), h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, status));
     }
-    /**
-     * The header toggle for the phases without the normal Session chrome.
-     *
-     * The resident conversation header always draws its leading seat — including
-     * the new-Session (hero) screen and the state before any Session exists —
-     * while the Session header's right-side utilities (and its corner, owned by
-     * the right sidebar's expand control) are only drawn once the Session has
-     * real content. This seat is therefore the mount point for those phases; the
-     * button itself is positioned at the header's far right, left of the right
-     * sidebar's expand control, by measuring the live header geometry so it
-     * follows column resizes and the sidebar's expanded state.
-     */
     function NotesHeroToggle(props) {
         var t = translateFor(props);
         var binding = props.mountedBinding;
@@ -5537,9 +5163,6 @@ window.__ModuleLoader__.load({
         });
         var drawerOpen = useSyncExternalStore(drawer.subscribe, drawer.getSnapshot, drawer.getSnapshot);
         var buttonRef = React.useRef(null);
-        // Show while there is no on-screen Session and while the Session is blank;
-        // hide once it carries real content, where the utilities entry renders the
-        // same toggle in its normal right-side place.
         var hero = mounted === undefined || blank === true;
         React.useLayoutEffect(function () {
             if (!hero)
@@ -5620,13 +5243,6 @@ window.__ModuleLoader__.load({
             }
         }, h(IconNote, { size: 16 }));
     }
-    /**
-     * Frame-level notes drawer. The right sidebar is Session-scoped (its
-     * commands throw without an on-screen Session), so this is how the notes
-     * stay usable on the screen before the first Session is established. It is
-     * rendered in the click-through `shell.overlay` layer and opts back into
-     * pointer events on the panel itself.
-     */
     function NotesDrawer(props) {
         var t = translateFor(props);
         var drawer = props.drawer;
@@ -5659,11 +5275,8 @@ window.__ModuleLoader__.load({
             onClick: function () {
                 drawer.set(false);
             }
-        }, h(IconX, { size: 16 }))), h('div', { className: 'dsm-drawer-body' }, h(NotesBody, { t: t, notes: props.notes, openRequest: props.openRequest }))));
+        }, h(IconX, { size: 16 }))), h('div', { className: 'dsm-drawer-body' }, h(NotesBody, { t: t, notes: props.notes, drawer: drawer, openRequest: props.openRequest }))));
     }
-    // ---------------------------------------------------------------------
-    // Plugin body
-    // ---------------------------------------------------------------------
     function injectStyles() {
         if (typeof document === 'undefined')
             return undefined;
@@ -5689,7 +5302,6 @@ window.__ModuleLoader__.load({
         var mountedBinding = createMountedBinding(function () {
             return ctx.sidebarRight;
         });
-        // Retry chains must not outlive this plugin generation (HMR replaces it).
         var disposed = false;
         ctx.effect(function () {
             disposed = false;
@@ -5730,12 +5342,6 @@ window.__ModuleLoader__.load({
                 }, NotesTitle);
             });
         }, 'side-memo: tab title');
-        /**
-         * Run a right-sidebar command, retrying on the frame clock. The sidebar
-         * only accepts commands once the on-screen Session's store has been
-         * adopted by its seats, which can trail the Session selection by a frame
-         * or two after a new Session starts.
-         */
         function retrySidebarCommand(command, description) {
             var attempts = 0;
             function attempt() {
@@ -5785,8 +5391,6 @@ window.__ModuleLoader__.load({
             }, 'could not toggle the notes panel in the right sidebar');
             drawer.set(false);
         }
-        // Unlike toggleNotes, this never collapses an already-open panel: the
-        // chat-memo button saved a memo and has to show it, not hide it.
         function revealNotes() {
             var mounted = readMountedSession(ctx.sidebarRight);
             if (mounted === undefined) {
@@ -5814,8 +5418,6 @@ window.__ModuleLoader__.load({
                 }, NotesToggle);
             });
         }, 'side-memo: header toggle');
-        // Turn the visible conversation into a memo in one click. The slot is
-        // Session-scope, which is what supplies the standard `useChat` hook.
         ctx.effect(function () {
             return ctx.slots.inject('conversation.session.header.utilities', function () {
                 return ctx.slots.register({
@@ -5829,9 +5431,6 @@ window.__ModuleLoader__.load({
                 }, NotesChatMemo);
             });
         }, 'side-memo: chat memo');
-        // One click next to a prompt turns that prompt into a memo. User messages
-        // have no action slot, so the button rides the click-through overlay layer
-        // and locates the hovered prompt in the message list.
         ctx.effect(function () {
             return ctx.slots.inject('shell.overlay', function () {
                 return ctx.slots.register({
@@ -5845,10 +5444,6 @@ window.__ModuleLoader__.load({
                 }, NotesPromptMemo);
             });
         }, 'side-memo: prompt memo');
-        // The resident header's leading seat is the one place that exists before a
-        // Session and while the new-Session (blank) chrome is up, so the toggle is
-        // there exactly for those phases; once the Session is established the
-        // utilities entry above takes over on the right side.
         ctx.effect(function () {
             return ctx.slots.inject('conversation.header.leading', function () {
                 return ctx.slots.register({
@@ -5864,7 +5459,6 @@ window.__ModuleLoader__.load({
                 }, NotesHeroToggle);
             });
         }, 'side-memo: header-leading toggle');
-        // Frame-level drawer for the screen before the first Session exists.
         ctx.effect(function () {
             return ctx.slots.inject('shell.overlay', function () {
                 return ctx.slots.register({
@@ -5878,9 +5472,6 @@ window.__ModuleLoader__.load({
                 }, NotesDrawer);
             });
         }, 'side-memo: drawer');
-        // Carry the notes surface across Session establishment: if the drawer is
-        // what the user opened, close it and hand the notes to the right sidebar
-        // as soon as that sidebar can act on the arriving Session.
         ctx.effect(function () {
             var store;
             try {
@@ -5896,7 +5487,10 @@ window.__ModuleLoader__.load({
             var unsubscribe = activeStore.subscribe(function () {
                 var current = activeStore.getSnapshot();
                 if (previous === undefined && current !== undefined && drawer.getSnapshot()) {
+                    var editingId = drawer.editingId;
                     drawer.set(false);
+                    if (editingId !== null && openRequest.getSnapshot() === null)
+                        openRequest.set(editingId);
                     openSidebarNotes();
                 }
                 previous = current;
@@ -5909,7 +5503,6 @@ window.__ModuleLoader__.load({
                     name: 'sidebar.right.pane.tab',
                     key: PKG,
                     locale: NS,
-                    // Slot inject is a factory called as inject(bindingKey, actions).
                     inject: function () {
                         return { notes: notes, openRequest: openRequest };
                     },
@@ -5931,12 +5524,10 @@ window.__ModuleLoader__.load({
             window.addEventListener('pagehide', flush);
             return function () {
                 window.removeEventListener('pagehide', flush);
-                notes.flush();
+                flush();
             };
         }, 'side-memo: persistence');
     }
-    // Test hook for the local browser harness (test/e2e): plain-data helpers
-    // only, and only when the harness page opts in before loading this file.
     if (typeof window !== 'undefined' && window.__dsmTestHooks === true) {
         window.__dsmTest = {
             dict: { zh: zh, en: en },
@@ -5959,7 +5550,6 @@ window.__ModuleLoader__.load({
             composerEditorFor: composerEditorFor,
             planMemoDrop: planMemoDrop,
             insertMemoIntoComposer: insertMemoIntoComposer,
-            // Limits and small pure helpers used by the Node unit suite (test/unit).
             constants: {
                 MAX_NOTES: MAX_NOTES,
                 MAX_TITLE: MAX_TITLE,
@@ -6019,7 +5609,6 @@ window.__ModuleLoader__.load({
             parseLabelCell: parseLabelCell,
             normalizedHeader: normalizedHeader,
             stripXmlPrefixes: stripXmlPrefixes,
-            // Chat → memo helpers (also used by the Node unit suite).
             chatMemoEntries: chatMemoEntries,
             chatMemoDraft: chatMemoDraft,
             createOpenRequestStore: createOpenRequestStore,

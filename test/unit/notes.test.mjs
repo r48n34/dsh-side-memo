@@ -200,6 +200,22 @@ test('persisted notes survive a store round-trip', () => {
   reloaded.flush();
 });
 
+test('body-only storage round-trips blank lines and retains soft breaks and sized images', () => {
+  const storage = useStorage();
+  const store = createNotesStore();
+  const plain = store.update(store.create().id, { body: '\nfirst\n\nlast\n' });
+  const soft = store.update(store.create().id, { content: [{ type: 'text', text: 'a\nb' }] });
+  const rich = store.update(store.create().id, {
+    content: [{ type: 'image', id: 'photo', width: 120, height: 80 }, { type: 'text', text: 'caption' }]
+  });
+  store.flush();
+  const stored = readPersisted(storage).notes;
+  assert.equal(Object.hasOwn(stored[2], 'content'), false);
+  assert.deepEqual(stored[1].content, soft.content);
+  assert.deepEqual(stored[0].content, rich.content);
+  assert.deepEqual(createNotesStore().getSnapshot().notes, [rich, soft, plain]);
+});
+
 test('loading storage skips malformed entries and caps at MAX_NOTES', () => {
   const seeded = [];
   for (let index = 0; index < constants.MAX_NOTES + 5; index += 1) {
@@ -398,6 +414,42 @@ test('limits mirror the module constants', () => {
 // ---------------------------------------------------------------------------
 // createNotesStore: images (fake IndexedDB only; canvas/FileReader untested)
 // ---------------------------------------------------------------------------
+
+test('unreadable notes cannot trigger image deletion on first open', async () => {
+  for (const raw of ['{broken', '{"notes":null}', '{"notes":[null]}']) {
+    useStorage({ [STORAGE_KEY]: raw });
+    globalThis.indexedDB = createFakeIndexedDB();
+    indexedDB._records.set('photo', { id: 'photo', src: 'data:image/png;base64,AAAA' });
+    const store = createNotesStore();
+    await store.ensureImages();
+    await store.collectOrphans();
+    assert.equal(indexedDB._records.has('photo'), true);
+    assert.equal(localStorage.getItem(STORAGE_KEY), raw);
+  }
+});
+
+test('a failed note deletion preserves stored images and flush can retry without another edit', async () => {
+  const note = { id: 'memo', content: [{ type: 'image', id: 'photo' }] };
+  const storage = useStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, notes: [note] }) });
+  globalThis.indexedDB = createFakeIndexedDB();
+  indexedDB._records.set('photo', { id: 'photo', src: 'data:image/png;base64,AAAA' });
+  const store = createNotesStore();
+  await store.ensureImages();
+  const save = storage.setItem;
+  storage.setItem = () => { throw new Error('quota'); };
+  store.remove('memo');
+  await store.collectOrphans();
+  assert.equal(store.getSnapshot().saveFailed, true);
+  assert.equal(indexedDB._records.has('photo'), true);
+  assert.deepEqual(readPersisted(storage).notes, [note]);
+
+  storage.setItem = save;
+  store.flush();
+  assert.equal(store.getSnapshot().saveFailed, false);
+  assert.deepEqual(readPersisted(storage).notes, []);
+  await store.collectOrphans();
+  assert.equal(indexedDB._records.has('photo'), false);
+});
 
 test('image records load from IndexedDB, filter missing references and drop orphans', async () => {
   const fakeIndexedDb = createFakeIndexedDB();

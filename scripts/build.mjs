@@ -108,6 +108,7 @@ const clientOutputs = emit(
   {
     ...BASE_OPTIONS,
     module: ts.ModuleKind.CommonJS,
+    removeComments: true,
     moduleResolution: ts.ModuleResolutionKind.Node10,
     outDir: resolve(ROOT, '.build/client'),
     esModuleInterop: false,

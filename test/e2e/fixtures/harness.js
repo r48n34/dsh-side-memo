@@ -552,12 +552,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     return toggle;
   }
 
-  async function ensureDrawer() {
+  // DSH may hand the drawer off to a blank Session's sidebar during startup.
+  // Locate the shared list in either host and re-query it before each click.
+  async function ensureNotesList() {
     const toggle = await waitUntil(() => q('[data-side-memo-toggle]') || q('.dsm-toggle'), 30000, 'Side Memo toggle');
-    const existing = q('[data-side-memo="drawer"]');
+    const existing = listRoot();
     if (existing !== null) return existing;
     click(toggle);
-    return waitFor('[data-side-memo="drawer"]', 8000, 'drawer');
+    return waitFor('[data-side-memo="list"]', 8000, 'memo list');
   }
 
   async function reloadFrame() {
@@ -671,20 +673,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   async function openNewMemo() {
-    const drawer = q('[data-side-memo="drawer"]');
-    if (drawer === null) throw new Error('drawer not open');
-    const candidates = qaWithin(drawer, '.dsm-toolbar-actions button.dsm-btn')
-      .concat(qaWithin(drawer, '.dsm-toolbar button.dsm-btn'));
-    const newButton = candidates.length > 0 ? candidates[0] : null;
-    if (newButton === null) throw new Error('new-note button (.dsm-toolbar button.dsm-btn) not found');
+    const newButton = await waitFor('[data-side-memo="list"] .dsm-toolbar button.dsm-btn', 5000, 'new memo button');
     click(newButton);
     await waitFor('[data-side-memo="editor"]', 8000, 'editor');
     const start = Date.now();
     await waitUntil(() => {
       const el = q('[data-side-memo="editor"] .dsm-editor-body');
       return el !== null && el.getAttribute('contenteditable') === 'true';
-    }, 15000, 'editor contenteditable (imagesReady)');
-    results.evidence.imagesReadyWaitMs = Date.now() - start;
+    }, 15000, 'editor contenteditable');
+    results.evidence.editorReadyWaitMs = Date.now() - start;
     await sleep(250);
     return q('[data-side-memo="editor"]');
   }
@@ -1093,8 +1090,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
    */
   async function dismissHostDialogs() {
     const log = [];
+    const selector = '[role="dialog"][aria-modal="true"], dialog[open]';
     for (let round = 0; round < 3; round += 1) {
-      const dialogs = qa('[role="dialog"][aria-modal="true"]');
+      const dialogs = qa(selector);
       if (dialogs.length === 0) break;
       const dialog = dialogs[0];
       const label = String(dialog.getAttribute('aria-label') || '');
@@ -1115,10 +1113,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       });
       let target = null;
       let action = null;
-      if (/preview notice/i.test(label)) {
+      if (/preview notice|预览版说明/i.test(label || dialog.querySelector('h2')?.textContent || '')) {
         // The only host dialog that marks `#root` inert: close it through its
         // own Continue button, exactly like a first-run user would.
-        target = buttons.filter(function (entry) { return entry.disabled === false && /continue/i.test(entry.text); })[0] || null;
+        target = buttons.find((entry) => !entry.disabled && /continue|继续/i.test(entry.text));
         action = 'continue';
       }
       if (target === null || target === undefined) {
@@ -1139,7 +1137,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       target.button.click();
       await sleep(350);
     }
-    const remaining = qa('[role="dialog"][aria-modal="true"]');
+    const remaining = qa(selector);
     const root = doc().getElementById('root');
     log.push({
       round: 'final',
@@ -1466,9 +1464,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       };
     };
     try {
-      const button = docNode.querySelector('[data-side-memo="list"] button[title="Export"]')
-        || docNode.querySelector('[data-side-memo="list"] .dsm-toolbar-actions button.dsm-icon-btn:last-of-type');
-      if (button === null) throw new Error('export button (button[title="Export"]) not found');
+      const button = docNode.querySelector('[data-side-memo="list"] button:is([title="Export"], [title="导出"])');
+      if (button === null) throw new Error('export button not found');
       click(button);
       await waitUntil(() => captured !== null, 10000, 'xlsx export blob via URL.createObjectURL');
       const buffer = await captured.arrayBuffer();
@@ -1617,19 +1614,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   async function createMemoForImageSuite(title, text) {
-    const drawer = q('[data-side-memo="drawer"]');
-    const newButton = drawer.querySelector('.dsm-toolbar button.dsm-btn') || drawer.querySelector('button.dsm-btn');
-    if (newButton === null) throw new Error('new-note button not found in drawer');
-    pushStep('new-button', (newButton.textContent || '').trim() || '(icon only)');
-    click(newButton);
-    await waitFor('[data-side-memo="editor"]', 8000, 'editor');
-    const editableStart = Date.now();
-    await waitUntil(() => {
-      const el = q('[data-side-memo="editor"] .dsm-editor-body');
-      return el !== null && el.getAttribute('contenteditable') === 'true';
-    }, 12000, 'editor contenteditable (imagesReady)');
-    results.evidence.imagesReadyWaitMs = Date.now() - editableStart;
-    await sleep(250);
+    await openNewMemo();
+    const start = Date.now();
+    await waitFor('[data-side-memo="editor"] .dsm-editor-actions button:enabled', 12000, 'image insertion ready');
+    results.evidence.imagesReadyWaitMs = Date.now() - start;
     await probeEventDelegation();
     const titleInput = q('.dsm-editor-title');
     if (titleInput !== null) setNativeValue(titleInput, title);
@@ -1792,7 +1780,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   async function reloadPersistenceForImageSuite() {
     await reloadFrame();
-    const drawer = await ensureDrawer();
+    const drawer = await ensureNotesList();
     pushStep('drawer-open-after-reload', (drawer.textContent || '').slice(0, 80));
     const row = await waitFor('.dsm-row-main', 10000, 'memo row after reload');
     results.evidence.rowAfterReload = (row.textContent || '').slice(0, 200);
@@ -1840,8 +1828,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     pushStep('harness-start', 'suite=' + IMAGES_SUITE + ' token=' + (token === '' ? 'missing' : 'set'));
     if (token === '') throw new Error('missing ?token= query parameter');
     await boot();
-    await ensureDrawer();
-    pushStep('drawer-open', String((q('[data-side-memo="drawer"]') || {}).textContent || '').slice(0, 120));
+    const list = await ensureNotesList();
+    pushStep('notes-open', String(list.textContent || '').slice(0, 120));
     await createMemoForImageSuite('Verify memo', 'paste target text');
     await pasteImageForSuite({ caretAtStart: true, expectedText: 'paste target text', caretOffset: 0 });
     await reloadPersistenceForImageSuite();
@@ -1874,7 +1862,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     // ---- boot / drawer -----------------------------------------------------
     await section('boot', async () => {
       await must('drawer-open', async () => {
-        const drawer = await ensureDrawer();
+        const drawer = await ensureNotesList();
         return String((drawer.textContent || '')).replace(/\s+/g, ' ').slice(0, 100);
       });
     });
@@ -2116,7 +2104,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           const input = searchInput();
           assert(input !== null, '.dsm-search input not found');
           const placeholder = input.getAttribute('placeholder') || '';
-          assert(placeholder === 'Search notes or labels', 'search placeholder should be "Search notes or labels", got ' + JSON.stringify(placeholder));
+          assert(['Search notes or labels', '搜索便签或标签'].includes(placeholder), 'unexpected search placeholder: ' + JSON.stringify(placeholder));
           return JSON.stringify(placeholder);
         });
 
@@ -2140,7 +2128,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           const empty = q('[data-side-memo="list"] .dsm-empty');
           assert(empty !== null, '.dsm-empty empty state missing for non-matching search');
           results.evidence.searchEmptyText = (empty.textContent || '').replace(/\s+/g, ' ').trim();
-          assert(/no notes match/i.test(results.evidence.searchEmptyText), 'search empty state should use search.empty wording, got ' + JSON.stringify(results.evidence.searchEmptyText));
+          assert(/no notes match|没有匹配/i.test(results.evidence.searchEmptyText), 'search empty state should use search.empty wording, got ' + JSON.stringify(results.evidence.searchEmptyText));
           return JSON.stringify(results.evidence.searchEmptyText);
         });
 
@@ -2178,6 +2166,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           assert(/1/.test(foot) && /3/.test(foot), 'footer should show 1 of 3 while two labels are active, got ' + JSON.stringify(foot));
           results.evidence.filterAnd = { titles: titles, foot: foot };
           return 'rows=' + JSON.stringify(titles) + ' foot=' + JSON.stringify(foot);
+        });
+
+        await must('filter-after-edit', async () => {
+          await openEditorFor(MEMO_A);
+          await setBodyText('alpha body edited');
+          await backToList();
+          assertEqual(rowTitles(), [MEMO_A], 'editing should preserve both filter chips');
+          assert(isChipPressed(filterChip('work')) && isChipPressed(filterChip('urgent')), 'missing active labels after editing');
+          await setSearch('alpha body edited');
+          assertEqual(rowTitles(), [MEMO_A], 'search should see the edited text');
+          await clearSearch();
         });
 
         await must('filter-all', async () => {
@@ -2236,6 +2235,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           return 'sections=' + JSON.stringify(summary.map((entry) => entry.label === null ? 'untagged' : entry.label));
         });
 
+        await must('group-after-edit', async () => {
+          await openEditorFor(MEMO_B);
+          await backToList();
+          assertEqual(visibleRowCount(), 4, 'grouped view should survive opening an editor');
+        });
+
         await must('group-off', async () => {
           const toggle = groupToggle();
           assert(toggle !== null, 'group toggle disappeared');
@@ -2257,7 +2262,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         await waitForNotes((value) => value.notes.length === 3, 8000, 'three memos persisted before reload');
         await sleep(300);
         await reloadFrame();
-        await ensureDrawer();
+        await ensureNotesList();
         return 'reloaded iframe';
       });
 
@@ -2461,7 +2466,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       });
 
       await must('drawer-open', async () => {
-        const drawer = await ensureDrawer();
+        const drawer = await ensureNotesList();
         const root = doc().getElementById('root');
         results.evidence.rootInertAfterDrawer = root === null ? null : root.hasAttribute('inert');
         results.evidence.inertTrace = readInertTrace();
@@ -2552,6 +2557,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         assert(memoASnapshot !== null, 'memo A not in localStorage before clicking New');
         results.evidence.memoABeforeNew = memoASnapshot;
 
+        // A first-run dialog can arrive after the initial header has mounted.
+        results.evidence.dialogsBeforeNew = await dismissHostDialogs();
         await clickEditorNewButton();
 
         const afterState = await waitForNotes(function (value) {

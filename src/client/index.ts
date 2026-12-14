@@ -823,7 +823,8 @@ function normalizeContent(content: unknown, body: unknown): FittedContent {
     }
   }
   if (blocks.length === 0) {
-    blocks = textBlocksForBody(typeof body === 'string' ? body.replace(/\r\n?/g, '\n') : '');
+    var text = typeof body === 'string' ? body.replace(/\r\n?/g, '\n').slice(0, MAX_BODY) : '';
+    return { body: text, content: textBlocksForBody(text) };
   }
   return fitContent(blocks, MAX_BODY);
 }
@@ -991,13 +992,13 @@ function normalizeLabel(value: unknown): string {
 function normalizeLabels(list: unknown): string[] {
   var source = Array.isArray(list) ? list : [];
   var labels: string[] = [];
-  var seen: Record<string, boolean> = {};
+  var seen = new Set<string>();
   for (var index = 0; index < source.length && labels.length < MAX_LABELS; index += 1) {
     var label = normalizeLabel(source[index]);
     if (label === '') continue;
     var key = label.toLocaleLowerCase();
-    if (seen[key] === true) continue;
-    seen[key] = true;
+    if (seen.has(key)) continue;
+    seen.add(key);
     labels.push(label);
   }
   return labels;
@@ -1017,6 +1018,47 @@ function noteHasLabel(note: unknown, label: unknown): boolean {
     if (labels[index].toLocaleLowerCase() === target) return true;
   }
   return false;
+}
+
+interface LabelGroup {
+  key: string;
+  label: string;
+  untagged: boolean;
+  notes: Note[];
+}
+
+/** Keep the supplied row order within each group and the first label spelling. */
+function groupNotesByLabel(notes: Note[]): LabelGroup[] {
+  var groups = new Map<string, LabelGroup>();
+  for (var note of notes) {
+    for (var label of note.labels.length === 0 ? [''] : note.labels) {
+      var key = label === '' ? 'untagged' : 'label:' + label.toLocaleLowerCase();
+      var group = groups.get(key);
+      if (group === undefined) {
+        group = { key: key, label: label, untagged: label === '', notes: [] };
+        groups.set(key, group);
+      }
+      group.notes.push(note);
+    }
+  }
+  return Array.from(groups.values());
+}
+
+// Store updates replace the edited note, so cached search text for unchanged
+// rows can survive successive keystrokes without retaining discarded notes.
+var searchCache = new WeakMap<Note, { imageLabel: string; text: string }>();
+
+function searchableText(note: Note, imageLabel: string): string {
+  var cached = searchCache.get(note);
+  if (cached?.imageLabel === imageLabel) return cached.text;
+  var text = note.title + '\n' + note.body;
+  if (note.labels.length > 0) {
+    text += '\n' + note.labels.join(' ') + '\n#' + note.labels.join('\n#');
+  }
+  if (noteImageCount(note) > 0) text += '\n' + imageLabel;
+  text = text.toLocaleLowerCase();
+  searchCache.set(note, { imageLabel: imageLabel, text: text });
+  return text;
 }
 
 function normalizeNote(input: unknown): Note | undefined {
@@ -1367,6 +1409,16 @@ function copyImageToClipboard(dataUrl: string): Promise<boolean> {
   });
 }
 
+/** Version 3 already accepts body-only notes. Preserve explicit blocks for
+ * images and soft line breaks, whose positions cannot be inferred from body. */
+function storedNote(note: Note): Omit<Note, 'content'> {
+  for (var block of note.content) {
+    if (block.type === 'image' || block.text.includes('\n')) return note;
+  }
+  var { content, ...plain } = note;
+  return plain;
+}
+
 function createNotesStore(): NotesStore {
   var notes: Note[] = [];
   var images: ImageMap = {};
@@ -1374,24 +1426,16 @@ function createNotesStore(): NotesStore {
   var imagesAvailable = true;
   var saveFailed = false;
   var imageDb: IDBDatabase | null = null;
-  var snapshot: NotesSnapshot = {
-    notes: notes,
-    images: images,
-    imagesReady: imagesReady,
-    imagesAvailable: imagesAvailable,
-    saveFailed: saveFailed
-  };
+  var snapshot: NotesSnapshot | undefined;
   var listeners = new Set<() => void>();
   var saveTimer: ReturnType<typeof setTimeout> | undefined;
 
+  function capture(): NotesSnapshot {
+    return { notes, images, imagesReady, imagesAvailable, saveFailed };
+  }
+
   function emit(): void {
-    snapshot = {
-      notes: notes,
-      images: images,
-      imagesReady: imagesReady,
-      imagesAvailable: imagesAvailable,
-      saveFailed: saveFailed
-    };
+    snapshot = capture();
     listeners.forEach(function (listener) {
       try {
         listener();
@@ -1401,47 +1445,30 @@ function createNotesStore(): NotesStore {
     });
   }
 
+  var dirty = false;
   function write(): void {
     if (saveTimer !== undefined) {
       clearTimeout(saveTimer);
       saveTimer = undefined;
     }
-    if (typeof localStorage === 'undefined') {
-      if (!saveFailed) {
-        saveFailed = true;
-        emit();
-      }
-      return;
-    }
+    if (!dirty) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, notes: notes }));
-      if (saveFailed) {
-        saveFailed = false;
-        emit();
-      }
+      // Accessing localStorage itself can throw when storage is blocked.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, notes: notes.map(storedNote) }));
+      dirty = false;
     } catch (error) {
-      if (!saveFailed) {
-        saveFailed = true;
-        emit();
-      }
+      // Keep pending edits for an explicit retry on close or pagehide.
+    }
+    if (saveFailed !== dirty) {
+      saveFailed = dirty;
+      emit();
     }
   }
 
   function schedule(): void {
+    dirty = true;
     if (saveTimer !== undefined) clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
-      saveTimer = undefined;
-      write();
-    }, SAVE_DELAY_MS);
-  }
-
-  function referencedImageIds(): Record<string, boolean> {
-    var referenced: Record<string, boolean> = {};
-    for (var index = 0; index < notes.length; index += 1) {
-      var ids = noteImageIds(notes[index]);
-      for (var at = 0; at < ids.length; at += 1) referenced[ids[at]] = true;
-    }
-    return referenced;
+    saveTimer = setTimeout(write, SAVE_DELAY_MS);
   }
 
   function imageBytes(): number {
@@ -1487,28 +1514,27 @@ function createNotesStore(): NotesStore {
 
   /** Delete stored image records that no memo references anymore. */
   function collectOrphans(): Promise<void> {
-    if (!imagesAvailable) return Promise.resolve();
-    var referenced = referencedImageIds();
-    var orphans = Object.keys(images).filter(function (id) {
-      return referenced[id] !== true;
-    });
-    if (orphans.length === 0) return Promise.resolve();
-    var db = imageDb;
-    var deletion = db === null ? Promise.resolve() : deleteImageRecords(db, orphans);
-    return deletion.then(function () {
-      // Remove only the records this call actually deleted. Rebuilding the
-      // map from the pre-await `referenced` snapshot could drop an image that
-      // a concurrent addImage inserted while the delete was in flight.
-      var next: ImageMap = {};
-      var keys = Object.keys(images);
-      for (var index = 0; index < keys.length; index += 1) {
-        if (orphans.indexOf(keys[index]) < 0) next[keys[index]] = images[keys[index]];
+    if (!imagesAvailable || imageDb === null || !canCollectImages) return Promise.resolve();
+    var orphans = new Set(Object.keys(images));
+    if (orphans.size === 0) return Promise.resolve();
+    for (var note of notes) {
+      for (var block of note.content) {
+        if (block.type === 'image') orphans.delete(block.id);
       }
+      if (orphans.size === 0) return Promise.resolve();
+    }
+    // The last durable snapshot can still reference a removed image until
+    // the debounced write succeeds. Never delete those bytes on a failed save.
+    write();
+    if (saveFailed) return Promise.resolve();
+    return deleteImageRecords(imageDb, Array.from(orphans)).then(function () {
+      // Include concurrent inserts that finished while deletion was in flight.
+      var next = { ...images };
+      for (var id of orphans) delete next[id];
       images = next;
-      emit();
+      if (imagesReady) emit();
     }, function () {
-      // Leave the records for a later attempt; the in-memory budget still
-      // counts them, so a stuck delete cannot silently lose image data.
+      /* keep the records in the budget until deletion succeeds */
     });
   }
 
@@ -1552,6 +1578,7 @@ function createNotesStore(): NotesStore {
    * so this work belongs to the panel mount rather than to `apply()`.
    */
   function ensureImages(): Promise<void> {
+    ensureLoaded();
     if (imagesRequest === null) imagesRequest = loadImages();
     return imagesRequest;
   }
@@ -1568,21 +1595,7 @@ function createNotesStore(): NotesStore {
       }
       images = map;
       sanitizeNoteImages();
-      var referenced = referencedImageIds();
-      var orphans = Object.keys(images).filter(function (id) {
-        return referenced[id] !== true;
-      });
-      if (orphans.length === 0 || imageDb === null) return undefined;
-      return deleteImageRecords(imageDb, orphans).then(function () {
-        var next: ImageMap = {};
-        var keys = Object.keys(images);
-        for (var index = 0; index < keys.length; index += 1) {
-          if (referenced[keys[index]] === true) next[keys[index]] = images[keys[index]];
-        }
-        images = next;
-      }, function () {
-        /* keep orphan records instead of risking a failed cleanup */
-      });
+      return collectOrphans();
     }).catch(function (error) {
       imagesAvailable = false;
       images = {};
@@ -1593,26 +1606,33 @@ function createNotesStore(): NotesStore {
     });
   }
 
-  try {
-    if (typeof localStorage === 'undefined') {
-      saveFailed = true;
-    } else {
+  // An unreadable or partial library cannot tell us which images are unused.
+  var canCollectImages = false;
+  // DSH injects the store into resident header and overlay slots. Read the
+  // library once, on the first snapshot or mutation, even if chat saves first.
+  function ensureLoaded(): NotesSnapshot {
+    if (snapshot !== undefined) return snapshot;
+    try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (raw !== null && raw !== '') {
         var parsed = JSON.parse(raw) as { notes?: unknown } | null;
-        var entries: unknown[] = parsed !== null && typeof parsed === 'object' && Array.isArray(parsed.notes) ? parsed.notes : [];
-        notes = entries.map(normalizeNote).filter(function (note): note is Note {
-          return note !== undefined;
-        }).slice(0, MAX_NOTES);
+        if (!Array.isArray(parsed?.notes)) throw new Error('Invalid notes library');
+        for (var entry of parsed.notes) {
+          if (notes.length >= MAX_NOTES) break;
+          var loaded = normalizeNote(entry);
+          if (loaded !== undefined) notes.push(loaded);
+        }
+        canCollectImages = notes.length === parsed.notes.length;
+      } else {
+        canCollectImages = true;
       }
+    } catch (error) {
+      saveFailed = true;
+      notes = [];
     }
-  } catch (error) {
-    saveFailed = true;
-    notes = [];
+    snapshot = capture();
+    return snapshot;
   }
-
-  emit();
-  // Images hydrate on first panel/drawer mount (see ensureImages), not here.
 
   return {
     subscribe: function (listener) {
@@ -1621,17 +1641,17 @@ function createNotesStore(): NotesStore {
         listeners.delete(listener);
       };
     },
-    getSnapshot: function () {
-      return snapshot;
-    },
-    create: function () {
+    getSnapshot: ensureLoaded,
+    create: function (draft) {
+      ensureLoaded();
       if (notes.length >= MAX_NOTES) return undefined;
       var now = Date.now();
+      var body = (draft?.body ?? '').replace(/\r\n?/g, '\n').slice(0, MAX_BODY);
       var note: Note = {
         id: newNoteId(),
-        title: '',
-        body: '',
-        content: [{ type: 'text', text: '' }],
+        title: (draft?.title ?? '').slice(0, MAX_TITLE),
+        body: body,
+        content: textBlocksForBody(body),
         createdAt: now,
         updatedAt: now,
         favorite: false,
@@ -1643,6 +1663,7 @@ function createNotesStore(): NotesStore {
       return note;
     },
     update: function (id, patch) {
+      ensureLoaded();
       var index = -1;
       for (var at = 0; at < notes.length; at += 1) {
         if (notes[at].id === id) {
@@ -1663,7 +1684,7 @@ function createNotesStore(): NotesStore {
       // Only trim image references once the local cache has actually loaded:
       // before that (or after a failed image-store load) the cache is empty
       // and dropping the references would permanently delete the memos' images.
-      if (imagesReady && imagesAvailable) {
+      if (imagesReady && imagesAvailable && shaped.content !== current.content) {
         var keptContent: NoteBlock[] = [];
         for (var blockIndex = 0; blockIndex < shaped.content.length; blockIndex += 1) {
           var block = shaped.content[blockIndex];
@@ -1684,7 +1705,7 @@ function createNotesStore(): NotesStore {
         createdAt: current.createdAt,
         updatedAt: Date.now(),
         favorite: typeof patch.favorite === 'boolean' ? patch.favorite : current.favorite === true,
-        labels: patch.labels !== undefined ? normalizeLabels(patch.labels) : normalizeLabels(current.labels)
+        labels: patch.labels !== undefined ? normalizeLabels(patch.labels) : current.labels
       };
       notes = notes.slice(0, index).concat([next], notes.slice(index + 1));
       schedule();
@@ -1692,6 +1713,7 @@ function createNotesStore(): NotesStore {
       return next;
     },
     setFavorite: function (id, favorite) {
+      ensureLoaded();
       var index = -1;
       for (var at = 0; at < notes.length; at += 1) {
         if (notes[at].id === id) {
@@ -1717,6 +1739,7 @@ function createNotesStore(): NotesStore {
       return next;
     },
     duplicate: function (id) {
+      ensureLoaded();
       var index = -1;
       for (var at = 0; at < notes.length; at += 1) {
         if (notes[at].id === id) {
@@ -1753,6 +1776,7 @@ function createNotesStore(): NotesStore {
       return copy;
     },
     remove: function (id) {
+      ensureLoaded();
       var next = notes.filter(function (note) {
         return note.id !== id;
       });
@@ -1764,6 +1788,7 @@ function createNotesStore(): NotesStore {
       return true;
     },
     importMany: function (entries) {
+      ensureLoaded();
       var now = Date.now();
       var remaining = MAX_NOTES - notes.length;
       var added: Note[] = [];
@@ -1801,9 +1826,7 @@ function createNotesStore(): NotesStore {
       }
       return { added: added.length, skipped: skipped, limit: limit };
     },
-    flush: function () {
-      if (saveTimer !== undefined) write();
-    },
+    flush: write,
     addImage: addImage,
     ensureImages: ensureImages,
     collectOrphans: collectOrphans,
@@ -2206,6 +2229,7 @@ function createDrawerStore(): DrawerStore {
     });
   }
   return {
+    editingId: null,
     subscribe: function (listener) {
       listeners.add(listener);
       return function () {
@@ -2321,11 +2345,11 @@ function chatMemoEntries(nodes: unknown, mode?: ChatMemoMode): ChatMemoEntry[] {
       role = 'user';
       text = chatMemoBlocks(data.content, 'type');
     } else if (kind === 'assistant' || kind === 'assistant-step') {
+      if (mode === 'prompts') continue;
       role = 'assistant';
       text = chatMemoBlocks(data.blocks, 'kind');
     }
     if (role === null || text === '') continue;
-    if (mode === 'prompts' && role !== 'user') continue;
     entries.push({ role: role, text: text });
   }
   return entries;
@@ -2346,14 +2370,6 @@ function chatMemoTitle(entries: ChatMemoEntry[], labels: ChatMemoLabels): string
   return labels.fallbackTitle;
 }
 
-function chatMemoBody(entries: ChatMemoEntry[], labels: ChatMemoLabels): string {
-  var parts: string[] = [];
-  for (var index = 0; index < entries.length; index += 1) {
-    parts.push(chatMemoHeading(entries[index], labels) + entries[index].text);
-  }
-  return parts.join('\n\n');
-}
-
 /**
  * Build the memo title/body for one conversation. Returns null when the chat
  * holds no user or assistant text (blank session, tools only, …).
@@ -2368,33 +2384,31 @@ function chatMemoBody(entries: ChatMemoEntry[], labels: ChatMemoLabels): string 
 function chatMemoDraft(nodes: unknown, labels: ChatMemoLabels, mode?: ChatMemoMode): ChatMemoDraft | null {
   var entries = chatMemoEntries(nodes, mode);
   if (entries.length === 0) return null;
-  var maxBody = MAX_BODY;
-  var kept = entries.slice();
+  // Walk backwards once. Rebuilding the full transcript after dropping each
+  // oldest turn makes long conversations quadratic in both copying and work.
+  var parts: string[] = [];
+  var remaining = MAX_BODY;
   var truncated = false;
-  var body = chatMemoBody(kept, labels);
-  while (body.length > maxBody && kept.length > 1) {
-    kept.shift();
-    truncated = true;
-    body = chatMemoBody(kept, labels);
-  }
-  if (body.length > maxBody) {
-    var last = kept[0];
-    var room = maxBody - chatMemoHeading(last, labels).length;
-    if (room > 0 && last.text.length > room) {
-      kept = [{ role: last.role, text: last.text.slice(last.text.length - room) }];
+  for (var index = entries.length - 1; index >= 0; index -= 1) {
+    var entry = entries[index];
+    var heading = chatMemoHeading(entry, labels);
+    if (heading.length + entry.text.length > remaining) {
       truncated = true;
-      body = chatMemoBody(kept, labels);
+      if (parts.length === 0) {
+        var room = MAX_BODY - heading.length;
+        parts.push(room > 0 ? heading + entry.text.slice(-room) : (heading + entry.text).slice(-MAX_BODY));
+      }
+      break;
     }
+    parts.push(heading + entry.text);
+    remaining -= heading.length + entry.text.length + 2; // separator before the next turn
   }
-  if (body.length > maxBody) {
-    body = body.slice(body.length - maxBody);
-    truncated = true;
-  }
+  var body = parts.reverse().join('\n\n');
   if (body.trim() === '') return null;
   return {
     title: chatMemoTitle(entries, labels),
     body: body,
-    messages: kept.length,
+    messages: parts.length,
     truncated: truncated
   };
 }
@@ -2503,17 +2517,19 @@ function noteTitleText(t: Translator, note: Note): string {
   return t('editor.untitled');
 }
 
-function noteSnippetText(t: Translator, note: Note): string {
+function noteSnippetText(t: Translator, note: Note, imageCount = noteImageCount(note)): string {
   var lines = note.body.split('\n');
-  var nonEmpty = [];
-  for (var at = 0; at < lines.length; at += 1) {
-    var line = lines[at].trim();
-    if (line !== '') nonEmpty.push(line);
-  }
+  var skipTitle = note.title.trim() === '';
   var base = '';
-  var start = note.title.trim() === '' ? 1 : 0;
-  if (nonEmpty.length > start) base = nonEmpty.slice(start).join(' ').slice(0, 160);
-  var imageCount = noteImageCount(note);
+  for (var at = 0; at < lines.length && base.length < 160; at += 1) {
+    var line = lines[at].trim();
+    if (line === '') continue;
+    if (skipTitle) {
+      skipTitle = false;
+      continue;
+    }
+    base = (base === '' ? line : base + ' ' + line).slice(0, 160);
+  }
   if (imageCount === 0) return base;
   var label = imageCountLabel(t, imageCount);
   return base === '' ? label : base + ' \u00b7 ' + label;
@@ -3366,96 +3382,56 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     setEditingId(requestedNoteId);
   }, [requestedNoteId, openRequest, snapshot.notes]);
 
+  var editing = editingId === null ? undefined : snapshot.notes.find(function (note) {
+    return note.id === editingId;
+  });
+  React.useLayoutEffect(function () {
+    const drawer = props.drawer;
+    if (drawer === undefined) return;
+    drawer.editingId = editingId;
+    return function () { drawer.editingId = null; };
+  }, [props.drawer, editingId]);
+
+  // The editor completely replaces the list. Keep its filters, but skip all
+  // collection work while the user types, including sorting and label counts.
+  var listNotes = editing === undefined ? snapshot.notes : null;
   var now = Date.now();
   var normalizedQuery = query.trim().toLocaleLowerCase();
   var labelFilterActive = activeLabels.length > 0;
   var filterActive = normalizedQuery !== '' || labelFilterActive;
+  var imageLabel = normalizedQuery === '' || listNotes === null ? '' : t('image.memo');
   var visibleNotes = React.useMemo(function () {
-    var list = snapshot.notes;
+    if (listNotes === null) return [];
+    var list = listNotes;
+    if (activeLabels.length > 0) {
+      list = list.filter(function (note) {
+        return activeLabels.every(function (label) { return noteHasLabel(note, label); });
+      });
+    }
     if (normalizedQuery !== '') {
       var strippedQuery = normalizedQuery.charAt(0) === '#' ? normalizedQuery.slice(1) : '';
       list = list.filter(function (note) {
-        var labels = noteLabels(note);
-        var haystack = note.title + '\n' + note.body;
-        if (labels.length > 0) {
-          haystack += '\n' + labels.join(' ');
-          for (var at = 0; at < labels.length; at += 1) haystack += '\n#' + labels[at];
-        }
-        if (noteImageCount(note) > 0) haystack += '\n' + t('image.memo');
-        var lower = haystack.toLocaleLowerCase();
-        if (lower.indexOf(normalizedQuery) >= 0) return true;
-        return strippedQuery !== '' && lower.indexOf(strippedQuery) >= 0;
-      });
-    }
-    if (activeLabels.length > 0) {
-      list = list.filter(function (note) {
-        for (var at = 0; at < activeLabels.length; at += 1) {
-          if (!noteHasLabel(note, activeLabels[at])) return false;
-        }
-        return true;
+        var text = searchableText(note, imageLabel);
+        return text.includes(normalizedQuery) || (strippedQuery !== '' && text.includes(strippedQuery));
       });
     }
     return sortNotes(list);
-  }, [snapshot.notes, normalizedQuery, activeLabels, t]);
+  }, [listNotes, normalizedQuery, activeLabels, imageLabel]);
 
-  // Every label in use across the (unfiltered) collection, with counts, for
-  // the filter bar. Sorted by usage so the most useful chips come first.
   var allLabels = React.useMemo(function () {
-    var counts: Record<string, number> = {};
-    var spellings: Record<string, string> = {};
-    for (var index = 0; index < snapshot.notes.length; index += 1) {
-      var labels = noteLabels(snapshot.notes[index]);
-      for (var at = 0; at < labels.length; at += 1) {
-        var key = labels[at].toLocaleLowerCase();
-        if (spellings[key] === undefined) spellings[key] = labels[at];
-        counts[key] = (counts[key] === undefined ? 0 : counts[key]) + 1;
-      }
-    }
-    return Object.keys(counts).map(function (key) {
-      return { label: spellings[key], count: counts[key] };
+    if (listNotes === null) return [];
+    return groupNotesByLabel(listNotes).filter(function (group) {
+      return !group.untagged;
     }).sort(function (left, right) {
-      if (right.count !== left.count) return right.count - left.count;
-      return left.label.localeCompare(right.label);
+      return right.notes.length - left.notes.length || left.label.localeCompare(right.label);
     });
-  }, [snapshot.notes]);
+  }, [listNotes]);
 
-  // Sections for the grouped view: one per label seen in the visible rows
-  // (a memo with several labels appears under each of them), Untagged last.
   var labelGroups = React.useMemo(function () {
     if (!groupByLabels || visibleNotes.length === 0) return null;
-    var order: string[] = [];
-    var seen: Record<string, boolean> = {};
-    for (var index = 0; index < visibleNotes.length; index += 1) {
-      var labels = noteLabels(visibleNotes[index]);
-      for (var at = 0; at < labels.length; at += 1) {
-        var key = labels[at].toLocaleLowerCase();
-        if (seen[key] === true) continue;
-        seen[key] = true;
-        order.push(labels[at]);
-      }
-    }
-    order.sort(function (left, right) {
-      return left.localeCompare(right);
+    return groupNotesByLabel(visibleNotes).sort(function (left, right) {
+      return Number(left.untagged) - Number(right.untagged) || left.label.localeCompare(right.label);
     });
-    var groups: { key: string; label: string; untagged: boolean; notes: Note[] }[] = [];
-    for (var position = 0; position < order.length; position += 1) {
-      var label = order[position];
-      groups.push({
-        key: 'label:' + label.toLocaleLowerCase(),
-        label: label,
-        untagged: false,
-        notes: visibleNotes.filter(function (note) {
-          return noteHasLabel(note, label);
-        })
-      });
-    }
-    var untagged = visibleNotes.filter(function (note) {
-      return noteLabels(note).length === 0;
-    });
-    if (untagged.length > 0) {
-      groups.push({ key: 'untagged', label: '', untagged: true, notes: untagged });
-    }
-    return groups;
   }, [groupByLabels, visibleNotes]);
 
   function toggleLabelFilter(label: string): void {
@@ -3592,16 +3568,6 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
         setLabelDraft('');
       }
       setLabelNotice('');
-    }
-  }
-
-  var editing: Note | undefined;
-  if (editingId !== null) {
-    for (var at = 0; at < snapshot.notes.length; at += 1) {
-      if (snapshot.notes[at].id === editingId) {
-        editing = snapshot.notes[at];
-        break;
-      }
     }
   }
 
@@ -3746,20 +3712,23 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     };
   }, [deleteArmed, setDeleteArmed]);
 
-  React.useEffect(function () {
+  // Text-only drafts can be edited while IndexedDB is still loading. Keep
+  // their DOM and caret intact when the unrelated image request finishes.
+  var editorReady = snapshot.imagesReady || editing === undefined || noteImageCount(editing) === 0;
+  React.useLayoutEffect(function () {
     var root = editorRef.current;
     if (root === null || editing === undefined) {
       if (editing === undefined) builtEditorRef.current = '';
       return;
     }
-    var key = editing.id + ':' + (snapshot.imagesReady ? '1' : '0');
+    var key = editing.id + ':' + (editorReady ? '1' : '0');
     if (builtEditorRef.current === key) return;
     // A rebuilt tree has no live transform box and no live pointer drag.
     endImageDrag();
     clearImageSelection();
     builtEditorRef.current = key;
     buildEditorDom(root, editing, snapshot.images, t('image.remove'), t('image.unavailable'), t('image.memo'), chromeLabels());
-  }, [editing === undefined ? null : editing.id, snapshot.imagesReady]);
+  }, [editing === undefined ? null : editing.id, editorReady]);
 
   // Label editing state belongs to the open memo, never to the previous one.
   React.useEffect(function () {
@@ -3790,20 +3759,19 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   // were deleted or relabelled), otherwise the list would stay filtered by
   // a chip the bar no longer shows.
   React.useEffect(function () {
-    if (activeLabels.length === 0) return;
-    var known: Record<string, boolean> = {};
-    for (var index = 0; index < allLabels.length; index += 1) known[allLabels[index].label.toLocaleLowerCase()] = true;
+    if (listNotes === null || activeLabels.length === 0) return;
+    var known = new Set(allLabels.map(function (group) { return group.key; }));
     var kept = activeLabels.filter(function (label) {
-      return known[label.toLocaleLowerCase()] === true;
+      return known.has('label:' + label.toLocaleLowerCase());
     });
     if (kept.length !== activeLabels.length) setActiveLabels(kept);
-  }, [allLabels, activeLabels, setActiveLabels]);
+  }, [listNotes, allLabels, activeLabels, setActiveLabels]);
 
   // The group toggle is disabled once no labels exist; leaving grouping on
   // would strand the list in a grouped view that cannot be switched off.
   React.useEffect(function () {
-    if (groupByLabels && allLabels.length === 0) setGroupByLabels(false);
-  }, [groupByLabels, allLabels]);
+    if (listNotes !== null && groupByLabels && allLabels.length === 0) setGroupByLabels(false);
+  }, [listNotes, groupByLabels, allLabels]);
 
   React.useEffect(function () {
     if (!dragActive) return undefined;
@@ -3906,7 +3874,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   function copyNote(note: Note): void {
     if (note.body.trim() === '' && note.title.trim() === '' && noteImageCount(note) === 0) return;
     var id = note.id;
-    copyNoteContent(note, snapshot.images).then(function (ok) {
+    copyNoteContent(note, notes.getSnapshot().images).then(function (ok) {
       reportCopy(id, ok);
     });
   }
@@ -4191,7 +4159,8 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   }
 
   async function insertImageFiles(files: File[], range: Range | null): Promise<void> {
-    if (files.length === 0) return;
+    var root = editorRef.current;
+    if (files.length === 0 || root === null) return;
     if (!snapshot.imagesReady) {
       showTransfer('info', t('image.loading'));
       return;
@@ -4207,6 +4176,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
         break;
       }
       var prepared = await prepareImageFile(files[index]);
+      if (editorRef.current !== root) return;
       if (!prepared.ok) {
         showTransfer('error', t(prepared.reason === 'tooLarge' ? 'image.tooLarge' : 'image.unsupported', { max: Math.round(MAX_IMAGE_FILE_BYTES / (1024 * 1024)) }));
         continue;
@@ -4220,14 +4190,18 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
         createdAt: Date.now()
       };
       var stored = await notes.addImage(record);
+      if (editorRef.current !== root) {
+        if (stored.ok) notes.collectOrphans();
+        return;
+      }
       if (!stored.ok) {
         showTransfer('error', t(stored.reason === 'budget' ? 'image.budget' : 'image.saveFailed'));
         continue;
       }
-      var root = editorRef.current;
-      if (root === null) {
+      if (currentImageCount() >= limits.maxImages) {
         notes.collectOrphans();
-        continue;
+        showTransfer('info', t('image.limit', { max: limits.maxImages }));
+        break;
       }
       if (range !== null) {
         try {
@@ -4688,6 +4662,14 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     }
   }
 
+  // Image hydration and context-menu positioning do not change the rows.
+  // A memo shown under several labels can also reuse the same React element.
+  var rows = React.useMemo(function () {
+    var elements = new Map<Note, React.ReactElement>();
+    for (var note of visibleNotes) elements.set(note, noteRow(note));
+    return elements;
+  }, [visibleNotes, copiedId, draggingId, notes, t, Math.floor(now / 60000)]);
+
   var notices = [];
   if (snapshot.saveFailed) {
     notices.push(h('p', { className: 'dsm-notice', key: 'storage' }, t('storage.failed')));
@@ -4812,9 +4794,10 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
           ? h('div', { className: 'dsm-editor-placeholder', 'aria-hidden': 'true' }, t('editor.bodyPlaceholder'))
           : null,
         h('div', {
+          key: editing.id,
           className: 'dsm-editor-body',
           ref: editorRef,
-          contentEditable: snapshot.imagesReady,
+          contentEditable: editorReady,
           role: 'textbox',
           'aria-multiline': 'true',
           'aria-label': t('editor.bodyPlaceholder'),
@@ -4867,8 +4850,8 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
 
   function noteRow(note: Note): React.ReactElement {
     var title = noteTitleText(t, note);
-    var snippet = noteSnippetText(t, note);
     var imageTotal = noteImageCount(note);
+    var snippet = noteSnippetText(t, note, imageTotal);
     var copied = copiedId === note.id;
     var favorite = note.favorite === true;
     var labels = noteLabels(note);
@@ -4966,8 +4949,6 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     );
   }
 
-  var rows = visibleNotes.map(noteRow);
-
   var emptyState = visibleNotes.length === 0
     ? h('div', { className: 'dsm-empty' },
       h(IconNote, { size: 28, className: 'dsm-empty-icon' }),
@@ -4983,7 +4964,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   var listContent = emptyState !== null
     ? emptyState
     : labelGroups === null
-      ? h('ul', { className: 'dsm-list' }, rows)
+      ? h('ul', { className: 'dsm-list' }, Array.from(rows.values()))
       : labelGroups.map(function (group) {
         return h('div', {
           className: 'dsm-group',
@@ -4996,7 +4977,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
             h('span', { className: 'dsm-group-title' }, group.untagged ? t('labels.untagged') : '#' + group.label),
             h('span', { className: 'dsm-group-count' }, String(group.notes.length))
           ),
-          h('ul', { className: 'dsm-list' }, group.notes.map(noteRow))
+          h('ul', { className: 'dsm-list' }, group.notes.map(function (note) { return rows.get(note); }))
         );
       });
 
@@ -5143,7 +5124,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
           }
         },
           h('span', null, '#' + entry.label),
-          h('span', { className: 'dsm-label-filter-count' }, String(entry.count)));
+          h('span', { className: 'dsm-label-filter-count' }, String(entry.notes.length)));
       }),
       labelFilterActive
         ? h('button', {
@@ -5270,10 +5251,19 @@ function ChatMemoMenu(props: ChatMemoMenuProps): React.ReactElement {
     }, h('span', null, t('chat.menu.prompts')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.promptsNote'))));
 }
 
+function saveChatDraft(props: NotesPromptMemoProps, draft: ChatMemoDraft): string {
+  var notes = props.notes;
+  var note = notes.create(draft);
+  if (note === undefined) return 'limit';
+  notes.flush();
+  // Even on a quota error, reveal the in-memory draft so it can be copied.
+  props.openRequest.set(note.id);
+  props.reveal?.();
+  return notes.getSnapshot().saveFailed ? 'unsaved' : 'saved';
+}
+
 function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | null {
   var t = translateFor(props);
-  var notes = props.notes;
-  var openRequest = props.openRequest;
   var feedbackState = React.useState('');
   var feedback = feedbackState[0];
   var setFeedback = feedbackState[1];
@@ -5342,22 +5332,13 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
       setFeedback(mode === 'prompts' ? 'empty-prompts' : 'empty');
       return;
     }
-    var note = notes.create();
-    if (note === undefined) {
-      setFeedback('limit');
-      return;
-    }
-    notes.update(note.id, { title: draft.title, body: draft.body });
-    notes.flush();
-    openRequest.set(note.id);
-    if (typeof props.reveal === 'function') props.reveal();
-    setFeedback('saved');
+    setFeedback(saveChatDraft(props, draft));
   }
 
   var saved = feedback === 'saved';
   var failed = feedback !== '' && !saved;
-  var label = saved
-    ? t('chat.saved')
+  var label = feedback === 'unsaved' ? t('storage.failed')
+    : saved ? t('chat.saved')
     : feedback === 'limit'
       ? t('chat.limit')
       : feedback === 'empty-prompts'
@@ -5390,7 +5371,7 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
         onPick: take
       })
       : null,
-    h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, saved ? t('chat.saved') : ''));
+    h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, feedback === '' ? '' : label));
 }
 
 /**
@@ -5410,10 +5391,6 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
     assistant: t('chat.assistant'),
     fallbackTitle: t('chat.fallbackTitle')
   };
-  var notes = props.notes;
-  var openRequest = props.openRequest;
-  var labelsRef = React.useRef(labels);
-  labelsRef.current = labels;
   var targetState = React.useState<{ text: string; left: number; top: number } | null>(null);
   var target = targetState[0];
   var setTarget = targetState[1];
@@ -5480,7 +5457,7 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
       }
       var content = item.querySelector('[data-slot="conversation.chat.user.content"]');
       var text = content === null ? '' : (content as HTMLElement).innerText || content.textContent || '';
-      if (promptMemoDraft(text, labelsRef.current) === null) return null;
+      if (text.trim() === '') return null;
       return {
         text: text,
         left: left,
@@ -5497,11 +5474,13 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
       }
       var item = node.closest('[data-chat-flow-kind="user"]');
       if (item === null) return;
+      var related = elementOf((event as MouseEvent).relatedTarget);
+      if (targetRef.current !== null && related !== null && item.contains(related)) return;
       var next = locate(item);
       if (next === null) return;
+      clearHide();
       var current = targetRef.current;
       if (current !== null && current.text === next.text && current.left === next.left && current.top === next.top) return;
-      clearHide();
       if (feedbackRef.current !== '') setFeedback('');
       setTarget(next);
     }
@@ -5547,21 +5526,12 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
     if (target === null) return;
     var draft = promptMemoDraft(target.text, labels);
     if (draft === null) return;
-    var note = notes.create();
-    if (note === undefined) {
-      setFeedback('limit');
-      return;
-    }
-    notes.update(note.id, { title: draft.title, body: draft.body });
-    notes.flush();
-    openRequest.set(note.id);
-    if (typeof props.reveal === 'function') props.reveal();
-    setFeedback('saved');
+    setFeedback(saveChatDraft(props, draft));
   }
 
   var saved = feedback === 'saved';
   var failed = feedback !== '' && !saved;
-  var status = saved ? t('chat.saved') : feedback === 'limit' ? t('chat.limit') : '';
+  var status = saved ? t('chat.saved') : feedback === 'limit' ? t('chat.limit') : failed ? t('storage.failed') : '';
   if (target === null) {
     return h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, status);
   }
@@ -5572,8 +5542,8 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
       'data-side-memo-prompt-memo': 'true',
       'data-state': saved ? 'saved' : failed ? 'failed' : 'idle',
       style: { left: target.left + 'px', top: target.top + 'px' },
-      title: saved ? t('chat.saved') : t('prompt.create'),
-      'aria-label': t('prompt.createAria'),
+      title: status || t('prompt.create'),
+      'aria-label': status || t('prompt.createAria'),
       onClick: save,
       onPointerEnter: clearHide,
       onPointerLeave: scheduleHide
@@ -5724,7 +5694,7 @@ function NotesDrawer(props: NotesDrawerProps): React.ReactElement | null {
         }, h(IconX, { size: 16 }))
       ),
       h('div', { className: 'dsm-drawer-body' },
-        h(NotesBody, { t: t, notes: props.notes, openRequest: props.openRequest })
+        h(NotesBody, { t: t, notes: props.notes, drawer: drawer, openRequest: props.openRequest })
       )
     )
   );
@@ -5973,7 +5943,9 @@ function apply(ctx: DshClientContext): void {
     var unsubscribe = activeStore.subscribe(function () {
       var current = activeStore.getSnapshot();
       if (previous === undefined && current !== undefined && drawer.getSnapshot()) {
+        var editingId = drawer.editingId;
         drawer.set(false);
+        if (editingId !== null && openRequest.getSnapshot() === null) openRequest.set(editingId);
         openSidebarNotes();
       }
       previous = current;
@@ -6009,7 +5981,7 @@ function apply(ctx: DshClientContext): void {
     window.addEventListener('pagehide', flush);
     return function () {
       window.removeEventListener('pagehide', flush);
-      notes.flush();
+      flush();
     };
   }, 'side-memo: persistence');
 }

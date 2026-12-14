@@ -34,6 +34,7 @@ export interface IconProps {
 
 export interface NotesBodyProps extends BaseProps {
   notes: NotesStore;
+  drawer?: DrawerStore;
   inputActions?: ComposerInputActions | null;
   renderSlot?: unknown;
   /** Set when the chat-memo button asked for a particular memo to open. */

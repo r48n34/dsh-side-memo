@@ -127,7 +127,7 @@ export interface ImportedNote {
 export interface NotesStore {
   subscribe(listener: () => void): () => void;
   getSnapshot(): NotesSnapshot;
-  create(): Note | undefined;
+  create(draft?: ChatMemoDraft): Note | undefined;
   update(id: string, patch: NotePatch): Note | undefined;
   setFavorite(id: string, favorite: boolean): Note | undefined;
   duplicate(id: string): Note | undefined;
@@ -147,6 +147,8 @@ export interface NotesStore {
 }
 
 export interface DrawerStore {
+  /** Selection to carry into the sidebar if a Session starts mid-edit. */
+  editingId: string | null;
   subscribe(listener: () => void): () => void;
   getSnapshot(): boolean;
   set(value: unknown): void;

@@ -43,6 +43,7 @@ test('normalizeLabel caps length at MAX_LABEL_LEN and rejects non-strings', () =
 test('normalizeLabels keeps order, drops empties and de-duplicates case-insensitively', () => {
   assert.deepEqual(normalizeLabels(['Work', 'work', '  WORK ', '', 'Home']), ['Work', 'Home']);
   assert.deepEqual(normalizeLabels(['#Work', 'work']), ['Work']);
+  assert.deepEqual(normalizeLabels(['constructor', '__proto__', '__PROTO__']), ['constructor', '__proto__']);
   assert.deepEqual(normalizeLabels(['a', 5, null, 'b']), ['a', 'b']);
   assert.deepEqual(normalizeLabels(undefined), []);
   assert.deepEqual(normalizeLabels('not-an-array'), []);

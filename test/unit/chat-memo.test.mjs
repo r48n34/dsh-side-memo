@@ -130,6 +130,21 @@ test('chatMemoDraft trims an oversized single turn to its tail', () => {
   assert.ok(draft.body.includes('END'), 'the newest words survive');
 });
 
+test('chatMemoDraft counts the heading and separators at the exact limit', () => {
+  const prefix = 'You:\nfirst\n\nAssistant:\n';
+  const text = 'x'.repeat(MAX_BODY - prefix.length);
+  const exact = chatMemoDraft([userNode('first'), assistantNode(text)], LABELS);
+  assert.equal(exact.body, prefix + text);
+  assert.equal(exact.truncated, false);
+  const overflow = chatMemoDraft([userNode('first'), assistantNode(text + '!')], LABELS);
+  assert.deepEqual(overflow, {
+    title: 'first',
+    body: 'Assistant:\n' + text + '!',
+    messages: 1,
+    truncated: true
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Chat draft → notes store integration
 // ---------------------------------------------------------------------------
@@ -250,6 +265,54 @@ function createFakeCtx() {
   };
   return { ctx, registrations, effects, tabs, opened };
 }
+
+test('DSH startup and idle flush skip storage, then chat can save before the panel opens', () => {
+  const seed = { version: 3, notes: [{ id: 'existing', body: 'Keep me' }] };
+  const storage = memoryLocalStorage({ [constants.STORAGE_KEY]: JSON.stringify(seed) });
+  const read = storage.getItem;
+  let reads = 0;
+  storage.getItem = (key) => { reads += 1; return read(key); };
+  globalThis.localStorage = storage;
+  const { ctx, registrations } = createFakeCtx();
+  moduleExports.apply(ctx);
+  const chat = registrations.find((entry) => entry.id === 'side-memo-chat-memo').inject();
+  const panel = registrations.find((entry) => entry.name === 'sidebar.right.pane.tab').inject();
+  assert.equal(chat.notes, panel.notes);
+  chat.notes.flush();
+  assert.equal(reads, 0);
+
+  let changes = 0;
+  chat.notes.subscribe(() => { changes += 1; });
+  const draft = chatMemoDraft([userNode('first'), assistantNode('answer')], LABELS);
+  const saved = chat.notes.create(draft);
+  chat.notes.flush();
+  assert.equal(changes, 1);
+  assert.equal(saved.body, draft.body);
+  assert.equal(saved.title, draft.title);
+  assert.equal(panel.notes.getSnapshot().notes[1].body, 'Keep me');
+  assert.equal(panel.notes.getSnapshot(), chat.notes.getSnapshot());
+  assert.equal(reads, 1);
+  assert.deepEqual(JSON.parse(read(constants.STORAGE_KEY)).notes.map((note) => note.id), [saved.id, 'existing']);
+});
+
+test('the sidebar opens the memo being edited when DSH replaces the drawer', () => {
+  const { ctx, registrations, opened } = createFakeCtx();
+  let session;
+  let notify;
+  ctx.sidebarRight.mounted = {
+    getSnapshot: () => session,
+    subscribe(listener) { notify = listener; return () => {}; }
+  };
+  moduleExports.apply(ctx);
+  const { drawer, openRequest } = registrations.find((entry) => entry.id === 'side-memo.drawer').inject();
+  drawer.set(true);
+  drawer.editingId = 'current';
+  session = 'first-session';
+  notify();
+  assert.equal(drawer.getSnapshot(), false);
+  assert.deepEqual(opened, [constants.KIND]);
+  assert.equal(openRequest.getSnapshot(), 'current');
+});
 
 test('apply registers the chat-memo button beside the Side Memo toggle', () => {
   const { ctx, registrations } = createFakeCtx();
