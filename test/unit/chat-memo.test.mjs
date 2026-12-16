@@ -271,7 +271,12 @@ test('DSH startup and idle flush skip storage, then chat can save before the pan
   const storage = memoryLocalStorage({ [constants.STORAGE_KEY]: JSON.stringify(seed) });
   const read = storage.getItem;
   let reads = 0;
-  storage.getItem = (key) => { reads += 1; return read(key); };
+  storage.getItem = (key) => {
+    // Button visibility is a tiny separate preference read at startup; this
+    // test guards lazy loading of the notes themselves.
+    if (key === constants.STORAGE_KEY) reads += 1;
+    return read(key);
+  };
   globalThis.localStorage = storage;
   const { ctx, registrations } = createFakeCtx();
   moduleExports.apply(ctx);
@@ -330,9 +335,14 @@ test('apply registers the chat-memo button beside the Side Memo toggle', () => {
   assert.equal(typeof injected.reveal, 'function');
   assert.equal(typeof injected.notes.create, 'function');
   assert.equal(injected.openRequest.getSnapshot(), null);
+  assert.equal(typeof injected.buttonVisibility.getSnapshot, 'function');
+  assert.deepEqual(injected.buttonVisibility.getSnapshot().buttons, {
+    panel: true, saveChat: true, savePrompt: true
+  });
 
-  // No chat hook in the host: the wrapper renders nothing and calls no hooks.
-  assert.equal(chatMemo.component({ t: (key) => key, notes: injected.notes, openRequest: injected.openRequest }), null);
+  // The wrapper is a hook component (visibility subscription plus the host's
+  // chat hook); the unit React stub cannot render hooks, so its render path is
+  // covered by the visibility-store tests and desktop verification.
 
   const promptMemo = registrations.find((entry) => entry.id === 'side-memo.prompt-memo');
   assert.ok(promptMemo, 'the prompt-memo button should be registered');
@@ -343,6 +353,7 @@ test('apply registers the chat-memo button beside the Side Memo toggle', () => {
   assert.equal(typeof promptInjected.reveal, 'function');
   assert.equal(typeof promptInjected.notes.create, 'function');
   assert.equal(promptInjected.openRequest.getSnapshot(), null);
+  assert.equal(promptInjected.buttonVisibility, injected.buttonVisibility);
 
   // The overlay component itself is exercised through promptMemoDraft below; the
   // React stub cannot run hooks, so its render path stays out of this test.

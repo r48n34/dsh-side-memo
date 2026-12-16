@@ -83,6 +83,9 @@ const CHAT_MEMO_HELPER_KEYS = [
 // the earlier lists and their documented counts stay untouched.
 const CONTEXT_MENU_HELPER_KEYS = ['placeContextMenu'];
 
+// Shared launcher visibility preferences added by the settings section.
+const BUTTON_VISIBILITY_HELPER_KEYS = ['createButtonVisibilityStore'];
+
 const CONSTANT_VALUES = {
   MAX_NOTES: 300,
   MAX_TITLE: 120,
@@ -164,6 +167,14 @@ test('the hook exposes the memo context-menu helper', async () => {
   }
 });
 
+test('the hook exposes the button visibility store factory', async () => {
+  const { hook } = await loadClient();
+  assert.equal(BUTTON_VISIBILITY_HELPER_KEYS.length, 1);
+  for (const key of BUTTON_VISIBILITY_HELPER_KEYS) {
+    assert.equal(typeof hook[key], 'function', 'hook.' + key + ' should be a function');
+  }
+});
+
 test('the hook surface is exactly the original keys plus constants and helpers', async () => {
   const { hook } = await loadClient();
   const expected = [
@@ -172,10 +183,11 @@ test('the hook surface is exactly the original keys plus constants and helpers',
     ...HELPER_KEYS,
     ...IMAGE_HELPER_KEYS,
     ...CHAT_MEMO_HELPER_KEYS,
-    ...CONTEXT_MENU_HELPER_KEYS
+    ...CONTEXT_MENU_HELPER_KEYS,
+    ...BUTTON_VISIBILITY_HELPER_KEYS
   ].sort();
   assert.deepEqual(Object.keys(hook).sort(), expected);
-  assert.equal(Object.keys(hook).length, 60);
+  assert.equal(Object.keys(hook).length, 61);
 });
 
 test('store limits mirror the exposed constants', async () => {

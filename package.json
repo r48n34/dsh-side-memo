@@ -1,6 +1,6 @@
 {
   "name": "dsh-side-memo",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Toggleable Side Memo notes panel for DeepSeek Harness: labels/tags, resizable inline images, favorites pinned to the top, quick copy, drag a memo into the chat box to paste it, save a conversation or a single prompt as a memo, right-click memo actions, and Excel (.xlsx) import/export.",
   "keywords": [
     "dsh",

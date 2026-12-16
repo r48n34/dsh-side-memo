@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-17
+
+- Settings now includes a **Side Memo** section with three independent switches: show the Side Memo panel toggle, show **Save chat as memo**, and show the hover quick-save button for individual prompts. All three start on, so existing installs keep their current buttons until changed, and each switch takes effect immediately without reloading.
+- Hiding a button only removes that shortcut: **Save chat as memo** still opens separately from the panel toggle, hiding the quick-save prompt button leaves the header menu available, and notes, images, labels and saved preferences are untouched.
+- Visibility preferences are stored under `dsh.side-memo.buttons.v1` in browser-local storage. Missing, partially written or malformed values fall back to visible for each button; an unavailable storage backend still allows toggling for the current session.
+- Settings labels and hints are localized in English, Simplified Chinese and Traditional Chinese. No new dependencies were added.
+- Tests: new coverage for per-button toggling, persistence, corrupt and unavailable storage, plus wiring tests confirming the three switches share one store and each launcher unmounts only its own button when hidden.
+
 ## 1.3.1 — 2026-11-04
 
 - Performance: inline images are now hydrated lazily. `createNotesStore()` no longer opens the `dsh-side-memo-images` IndexedDB database during plugin startup; the first mount of the notes panel (right-sidebar tab or pre-Session drawer) calls `ensureImages()`, and `addImage()` awaits the same load before writing. With the panel closed, a 300-memo / 22 MB-image library boots at about 52 MB JS heap instead of about 73 MB; the panel's first open still performs the read (about 70 ms to the first 300 rows in the isolated benchmark).

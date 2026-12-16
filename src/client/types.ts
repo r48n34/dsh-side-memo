@@ -177,6 +177,23 @@ export interface OpenRequestStore {
   set(id: string | null): void;
 }
 
+/** Entry points whose launcher buttons can be shown or hidden in Settings. */
+export type ButtonKey = 'panel' | 'saveChat' | 'savePrompt';
+
+export type ButtonVisibility = Record<ButtonKey, boolean>;
+
+/** Immutable view of the saved launcher-button preferences. */
+export interface ButtonVisibilitySnapshot {
+  buttons: ButtonVisibility;
+  saveFailed: boolean;
+}
+
+export interface ButtonVisibilityStore {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): ButtonVisibilitySnapshot;
+  toggle(key: ButtonKey): void;
+}
+
 export type Translator = (key: string, params?: Record<string, unknown>) => string;
 
 export type LooseTranslateProps = {

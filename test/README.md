@@ -53,7 +53,8 @@ Both forms execute the same tests and assertions.
 
 | File | Covers |
 | --- | --- |
-| `test/unit/hook.test.mjs` | The exact 59-key `window.__dsmTest` surface (original keys, `constants`, pure helpers, image-resize, chat-memo and context-menu helpers), exact `constants` values, existing keys preserved, gate inert when `window.__dsmTestHooks !== true`, per-instance isolation |
+| `test/unit/hook.test.mjs` | The exact 61-key `window.__dsmTest` surface (original keys, `constants`, pure helpers, image-resize, chat-memo, context-menu and button-visibility helpers), exact `constants` values, existing keys preserved, gate inert when `window.__dsmTestHooks !== true`, per-instance isolation |
+| `test/unit/button-visibility.test.mjs` | `createButtonVisibilityStore` — all-visible defaults, independent toggles, persistence and reload, immutable snapshots, subscriber notifications and unsubscribe, per-key fallback for malformed preferences, rejected unknown keys, read/write/unavailable-storage fallbacks including `saveFailed` |
 | `test/unit/context-menu.test.mjs` | `placeContextMenu` — anchor-preserving placement, right/bottom clamping, flipping above the anchor, tiny panels, custom/zero/negative margins, negative and non-finite anchors, pixel rounding |
 | `test/unit/chat-memo.test.mjs` | `chatMemoEntries`, `chatMemoDraft`, `promptMemoDraft`, `createOpenRequestStore` — user/assistant text extraction, skipped reasoning/tool/image blocks, prompts-only mode, `MAX_BODY` trimming and tail-keeping, title derivation and fallback, empty conversations |
 | `test/unit/labels.test.mjs` | `normalizeLabel`, `normalizeLabels`, `noteLabels`, `noteHasLabel`, `noteImageIds`, `imageCountLabel` |

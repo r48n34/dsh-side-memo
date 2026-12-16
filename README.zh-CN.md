@@ -9,7 +9,7 @@
 一个轻量、可开关的 **右侧便签面板**，为 [DeepSeek Harness](https://deepseek.com/harness) 打造。聊天时随手记下内容——文字、内嵌图片和标签——一键复制，收藏常用便签让它始终置顶，还能把所有便签整体导入或导出为 Excel 工作簿。对话值得保留时，一次点击就能把它存成便签。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.3.1-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.4.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -40,6 +40,16 @@ dsh plugin --profile desktop add dsh-side-memo
 安装后，**侧边便签** 图标就已经在会话标题栏上——位于标题栏右端，包括还没有任何会话时（首屏）以及新会话欢迎页。可以从这里打开它，也可以从会话标题栏右侧的功能区，或右侧边栏的添加/引导控件打开。如果没有看到图标，请重启一次 DSH，让新的插件包完成加载。
 
 要移除它，请在 DSH 的 **设置 → 插件** 中操作（或使用与你的配置对应的 `dsh plugin` 命令）。
+
+## 设置
+
+打开 DSH 的 **设置** 并选择 **侧边便签**，即可选择要显示哪些插件快捷入口：
+
+- **侧边便签面板按钮**——标题栏上用于打开和收起便签面板的图标，包括新对话页面。
+- **保存对话为便签**——标题栏上用于保存整段对话或仅保存你的提问的菜单。此项控制名为“Save chat as memo”的菜单按钮。
+- **保存这条提问为便签**——把鼠标移到自己的提问上时，操作行中出现的快捷保存按钮。
+
+更改立即生效，无需重启 DSH。偏好与便签分开保存在当前浏览器的 `localStorage`（键为 `dsh.side-memo.buttons.v1`）。隐藏按钮只会移除对应入口，不会删除便签，也不会关闭已经打开的面板。如果浏览器禁止本地存储，开关仍会在当前会话生效，设置区域会显示警告。
 
 ## 功能
 
@@ -81,7 +91,7 @@ dsh plugin --profile desktop add dsh-side-memo
 
 - **不访问网络**，也不使用任何外部服务。
 - **不访问宿主数据**，不提供面向智能体的工具。宿主部分只有一个空的 `apply()`。
-- 便签和图片只保存在当前浏览器中（便签存于 `localStorage` 的 `dsh.side-memo.notes.v1` 键，图片数据存于 `dsh-side-memo-images` 这个 IndexedDB 数据库）；不加密，也不会跨设备同步。
+- 便签、图片和显示偏好只保存在当前浏览器中（便签存于 `localStorage` 的 `dsh.side-memo.notes.v1` 键，快捷按钮可见性存于 `dsh.side-memo.buttons.v1`，图片数据存于 `dsh-side-memo-images` 这个 IndexedDB 数据库）；不加密，也不会跨设备同步。
 - 只有在你点击复制时才会写入剪贴板。
 - Excel 文件通过浏览器的文件选择器/下载在你的电脑上读写——绝不会被上传。
 

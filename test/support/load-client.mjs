@@ -172,6 +172,8 @@ function installGlobals(state) {
  * @param {object|undefined} [options.indexedDB] fake IndexedDB; defaults to
  *   createFakeIndexedDB(). Pass `undefined` explicitly to leave it absent? (no:
  *   omit for the stub, pass `null` to remove the global).
+ * @param {object} [options.react] custom React stand-in for tests that render
+ *   components directly; defaults to the inert hook-less stub.
  * @returns {Promise<{hook: object|undefined, moduleExports: object, window: object,
  *   moduleDefinition: object, localStorage: object|undefined, indexedDB: object|undefined}>}
  */
@@ -218,7 +220,7 @@ export async function loadClient(options = {}) {
     throw new Error('client.js module definition has no factory function');
   }
 
-  const moduleExports = moduleDefinition.factory(buildRequire(createReactStub()));
+  const moduleExports = moduleDefinition.factory(buildRequire(options.react ?? createReactStub()));
 
   // The factory only attaches the hook when the gate was true at load time.
   const hook = window.__dsmTest;

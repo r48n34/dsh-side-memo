@@ -17,11 +17,16 @@ import type {
   NotesPromptMemoProps,
   NotesDrawerProps,
   NotesHeroToggleProps,
+  NotesSettingsProps,
   NotesTitleProps,
   NotesToggleProps
 } from './props';
 import type {
   AddImageResult,
+  ButtonKey,
+  ButtonVisibility,
+  ButtonVisibilitySnapshot,
+  ButtonVisibilityStore,
   ChatMemoDraft,
   ChatMemoEntry,
   ChatMemoLabels,
@@ -69,6 +74,8 @@ var IMAGE_DB_NAME = 'dsh-side-memo-images';
 var IMAGE_DB_VERSION = 1;
 var IMAGE_DB_STORE = 'images';
 var MAX_NOTES = 300;
+var BUTTON_VISIBILITY_STORAGE_KEY = 'dsh.side-memo.buttons.v1';
+var BUTTON_KEYS: ButtonKey[] = ['panel', 'saveChat', 'savePrompt'];
 var MAX_TITLE = 120;
 var MAX_BODY = 8000;
 // Labels are short free-form tags. They are part of the notes payload, so
@@ -220,7 +227,23 @@ var zh = {
   'chat.menu.prompts': '只保存我的提问',
   'chat.menu.promptsNote': '保留你发送过的内容',
   'prompt.create': '把这条提问存成便签',
-  'prompt.createAria': '把这条提问保存为便签'
+  'prompt.createAria': '把这条提问保存为便签',
+  // Settings → Side Memo: which shortcut buttons are visible.
+  'settings.title': '侧边便签',
+  'settings.heading': '快捷按钮',
+  'settings.description': '选择要显示哪些侧边便签入口。更改会立即生效，并保存在此浏览器中。',
+  'settings.count': '已显示 {shown}/{total}',
+  'settings.listLabel': '侧边便签按钮可见性',
+  'settings.panel.label': '侧边便签面板按钮',
+  'settings.panel.hint': '显示在对话顶部，用于打开或收起便签面板。',
+  'settings.chat.label': '保存对话为便签',
+  'settings.chat.hint': '显示在对话顶部，可保存整段对话或仅保存你的提问。',
+  'settings.prompt.label': '保存这条提问为便签',
+  'settings.prompt.hint': '悬停在你发送的消息上时，显示快捷保存按钮。',
+  'settings.shown': '显示',
+  'settings.hidden': '隐藏',
+  'settings.saveFailed': '无法将偏好保存到此浏览器。你的更改仅在当前会话中生效。',
+  'settings.footnote': '隐藏按钮不会删除便签，也不会关闭当前已打开的面板。'
 };
 
 var en = {
@@ -331,7 +354,23 @@ var en = {
   'chat.menu.prompts': 'Save only my prompts',
   'chat.menu.promptsNote': 'What I sent, nothing else',
   'prompt.create': 'Save this prompt as memo',
-  'prompt.createAria': 'Save this prompt as a memo'
+  'prompt.createAria': 'Save this prompt as a memo',
+  // Settings → Side Memo: which shortcut buttons are visible.
+  'settings.title': 'Side Memo',
+  'settings.heading': 'Shortcut buttons',
+  'settings.description': 'Choose which Side Memo shortcuts appear in DSH. Changes apply immediately and are saved in this browser.',
+  'settings.count': '{shown} of {total} shown',
+  'settings.listLabel': 'Side Memo button visibility',
+  'settings.panel.label': 'Side Memo panel button',
+  'settings.panel.hint': 'Opens and closes the notes panel from the conversation header.',
+  'settings.chat.label': 'Save chat as memo',
+  'settings.chat.hint': 'Shows the header menu for saving the whole conversation or just your prompts.',
+  'settings.prompt.label': 'Save this prompt as memo',
+  'settings.prompt.hint': 'Shows a quick-save button when you hover over your messages.',
+  'settings.shown': 'Shown',
+  'settings.hidden': 'Hidden',
+  'settings.saveFailed': 'Could not save your preference to this browser. Your changes apply only to this session.',
+  'settings.footnote': 'Hiding a button does not delete your memos or close a panel that is already open.'
 };
 
 // ---------------------------------------------------------------------
@@ -564,6 +603,61 @@ var STYLE = [
   '.dsm-drawer-icon{display:flex;align-items:center;color:var(--dsw-alias-label-secondary)}',
   '.dsm-drawer-title{flex:1 1 auto;min-width:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}',
   '.dsm-drawer-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}',
+  // Settings → Side Memo. The section uses the host's theme tokens only, so
+  // both the rounded shortcut card and its switches follow light/dark themes.
+  '.dsm-settings{display:flex;flex-direction:column;gap:12px;width:100%;max-width:620px;box-sizing:border-box;',
+  'color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:1.45}',
+  '.dsm-settings-card{box-sizing:border-box;overflow:hidden;border:1px solid var(--dsw-alias-border-l1);',
+  'border-radius:14px;background:var(--dsw-alias-bg-layer-1)}',
+  '.dsm-settings-head{display:flex;align-items:flex-start;gap:12px;padding:16px 16px 14px}',
+  '.dsm-settings-mark{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:34px;height:34px;',
+  'box-sizing:border-box;border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-brand-primary)}',
+  '.dsm-settings-copy{flex:1 1 auto;min-width:0}',
+  '.dsm-settings-title{margin:0;font-size:14px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary)}',
+  '.dsm-settings-description{margin-top:3px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}',
+  '.dsm-settings-count{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:22px;',
+  'margin-top:2px;padding:0 8px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;',
+  'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:500;',
+  'font-variant-numeric:tabular-nums;white-space:nowrap}',
+  '.dsm-settings-list{display:flex;flex-direction:column;border-top:1px solid var(--dsw-alias-border-l1)}',
+  '.dsm-settings-row{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;margin:0;padding:12px 16px;',
+  'border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;outline:none;',
+  '-webkit-appearance:none;appearance:none;transition:background-color .14s ease}',
+  '.dsm-settings-row+.dsm-settings-row{border-top:1px solid var(--dsw-alias-border-l1)}',
+  '.dsm-settings-row:hover{background:var(--dsw-alias-bg-layer-2)}',
+  '.dsm-settings-row:active{background:var(--dsw-alias-bg-layer-1)}',
+  '.dsm-settings-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
+  '.dsm-settings-row-icon{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:30px;',
+  'box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;',
+  'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);',
+  'transition:color .14s ease,border-color .14s ease}',
+  '.dsm-settings-row:hover .dsm-settings-row-icon{color:var(--dsw-alias-label-primary)}',
+  '.dsm-settings-row[aria-checked="true"] .dsm-settings-row-icon{',
+  'border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-brand-primary)}',
+  '.dsm-settings-row-copy{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}',
+  '.dsm-settings-row-label{font-size:13px;font-weight:500;line-height:1.4;color:var(--dsw-alias-label-primary)}',
+  '.dsm-settings-row-hint{font-size:11.5px;line-height:1.45;color:var(--dsw-alias-label-secondary)}',
+  '.dsm-settings-control{display:inline-flex;align-items:center;gap:9px;flex:0 0 auto}',
+  '.dsm-settings-state{min-width:43px;font-size:11.5px;line-height:1;text-align:right;color:var(--dsw-alias-label-secondary);',
+  'white-space:nowrap;transition:color .14s ease}',
+  '.dsm-settings-row[aria-checked="true"] .dsm-settings-state{color:var(--dsw-alias-label-primary)}',
+  '.dsm-settings-switch{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;width:34px;height:20px;',
+  'padding:2px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;',
+  'background:var(--dsw-alias-bg-layer-2);transition:background-color .16s ease,border-color .16s ease}',
+  '.dsm-settings-thumb{display:block;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-label-secondary);',
+  'transform:translateX(0);transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .16s ease}',
+  '.dsm-settings-row[aria-checked="true"] .dsm-settings-switch{',
+  'border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary)}',
+  '.dsm-settings-row[aria-checked="true"] .dsm-settings-thumb{',
+  'background:var(--dsw-alias-bg-layer-1);transform:translateX(14px)}',
+  '.dsm-settings-warning{display:flex;align-items:flex-start;gap:7px;padding:9px 11px;box-sizing:border-box;',
+  'border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);',
+  'color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:1.5}',
+  '.dsm-settings-warning-icon{display:flex;flex:0 0 auto;margin-top:2px}',
+  '.dsm-settings-foot{display:flex;align-items:flex-start;gap:6px;padding:0 2px;font-size:11.5px;line-height:1.5;',
+  'color:var(--dsw-alias-label-secondary)}',
+  '@media (prefers-reduced-motion:reduce){.dsm-settings-row,.dsm-settings-row-icon,.dsm-settings-state,',
+  '.dsm-settings-switch,.dsm-settings-thumb{transition:none}}',
   '.dsm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;',
   'clip:rect(0,0,0,0);white-space:nowrap;border:0}'
 ].join('');
@@ -606,6 +700,21 @@ function IconChatMemo(props: IconProps): React.ReactElement {
     h('path', { d: 'M4.75 6.25A2.5 2.5 0 0 1 7.25 3.75h9.5a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1-2.5 2.5h-6.4L5.5 19.5v-4.25h-.75a2.5 2.5 0 0 1-2.5-2.5z' }),
     h('path', { d: 'M8.5 7.75h7' }),
     h('path', { d: 'M8.5 10.75h4.5' }));
+}
+
+/** A bookmark with a plus: "keep this prompt as a memo". */
+function IconPromptMemo(props: IconProps): React.ReactElement {
+  return h(IconBase, props,
+    h('path', { d: 'M6.25 3.75h11.5a.75.75 0 0 1 .75.75v15.75L12 16.5l-6.5 3.75V4.5a.75.75 0 0 1 .75-.75z' }),
+    h('path', { d: 'M12 7.25v5' }),
+    h('path', { d: 'M9.5 9.75h5' }));
+}
+
+function IconAlert(props: IconProps): React.ReactElement {
+  return h(IconBase, props,
+    h('path', { d: 'M10.58 4.4a1.63 1.63 0 0 1 2.84 0l7.22 12.86a1.63 1.63 0 0 1-1.42 2.43H4.78a1.63 1.63 0 0 1-1.42-2.43z' }),
+    h('path', { d: 'M12 9v4.25' }),
+    h('circle', { cx: 12, cy: 16.4, r: 0.9, fill: 'currentColor', stroke: 'none' }));
 }
 
 function IconSearch(props: IconProps): React.ReactElement {
@@ -2300,6 +2409,129 @@ var nullOpenRequest: OpenRequestStore = {
   },
   set: function () {}
 };
+
+// ---------------------------------------------------------------------
+// Settings → Side Memo: launcher-button visibility
+// ---------------------------------------------------------------------
+
+function defaultButtonVisibility(): ButtonVisibility {
+  return { panel: true, saveChat: true, savePrompt: true };
+}
+
+function cloneButtonVisibility(buttons: ButtonVisibility): ButtonVisibility {
+  return { panel: buttons.panel, saveChat: buttons.saveChat, savePrompt: buttons.savePrompt };
+}
+
+function buttonVisibilityStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch (error) {
+    return null;
+  }
+}
+
+/**
+ * Read the saved visibility map. A missing, malformed or partially written
+ * payload falls back per key to visible, so an upgrade or a damaged preference
+ * can never make a launcher disappear permanently.
+ */
+function readButtonVisibility(storage: Storage | null): ButtonVisibility {
+  var buttons = defaultButtonVisibility();
+  if (storage === null) return buttons;
+  var raw: string | null;
+  try {
+    raw = storage.getItem(BUTTON_VISIBILITY_STORAGE_KEY);
+  } catch (error) {
+    return buttons;
+  }
+  if (raw === null) return buttons;
+  try {
+    var parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return buttons;
+    var record = parsed as Record<string, unknown>;
+    for (var index = 0; index < BUTTON_KEYS.length; index += 1) {
+      var key = BUTTON_KEYS[index];
+      var value = record[key];
+      if (typeof value === 'boolean') buttons[key] = value;
+    }
+  } catch (error) {
+    // Malformed preferences are treated like an unset preference.
+  }
+  return buttons;
+}
+
+/**
+ * Shared visibility preferences, persisted in this browser. Toggling updates
+ * the snapshot first so the Settings switches and the launcher buttons react
+ * immediately, even if the browser refuses to persist the change.
+ */
+function createButtonVisibilityStore(): ButtonVisibilityStore {
+  var storage = buttonVisibilityStorage();
+  var buttons = readButtonVisibility(storage);
+  var snapshot: ButtonVisibilitySnapshot = { buttons: buttons, saveFailed: false };
+  var listeners = new Set<() => void>();
+  function emit(): void {
+    listeners.forEach(function (listener) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[dsh-side-memo] button visibility listener failed', error);
+      }
+    });
+  }
+  return {
+    subscribe: function (listener) {
+      listeners.add(listener);
+      return function () {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: function () {
+      return snapshot;
+    },
+    toggle: function (key) {
+      if (BUTTON_KEYS.indexOf(key) === -1) return;
+      var next = cloneButtonVisibility(buttons);
+      next[key] = !next[key];
+      buttons = next;
+      var saveFailed = false;
+      if (storage === null) {
+        saveFailed = true;
+      } else {
+        try {
+          storage.setItem(BUTTON_VISIBILITY_STORAGE_KEY, JSON.stringify(buttons));
+        } catch (error) {
+          saveFailed = true;
+          console.warn('[dsh-side-memo] could not persist button visibility', error);
+        }
+      }
+      snapshot = { buttons: buttons, saveFailed: saveFailed };
+      emit();
+    }
+  };
+}
+
+var allButtonsVisibleSnapshot: ButtonVisibilitySnapshot = {
+  buttons: defaultButtonVisibility(),
+  saveFailed: false
+};
+
+/** Stand-in for isolated renders without a host: every launcher stays visible. */
+var inertButtonVisibility: ButtonVisibilityStore = {
+  subscribe: function () {
+    return function () {};
+  },
+  getSnapshot: function () {
+    return allButtonsVisibleSnapshot;
+  },
+  toggle: function () {}
+};
+
+/** Subscribe a launcher wrapper to the injected visibility preferences. */
+function useButtonVisibility(store: ButtonVisibilityStore | undefined): ButtonVisibilitySnapshot {
+  var source = store === undefined || store === null ? inertButtonVisibility : store;
+  return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
+}
 
 // ---------------------------------------------------------------------
 // Chat → memo: condense the visible conversation into one memo draft.
@@ -5161,7 +5393,18 @@ function NotesTitle(props: NotesTitleProps): React.ReactElement | null {
     h('span', { className: 'dsm-title-label' }, title));
 }
 
+/**
+ * Visibility gate for the normal Session-header toggle. Subscribing in this
+ * thin wrapper lets a hidden button unmount cleanly without changing the
+ * button's own props contract.
+ */
 function NotesToggle(props: NotesToggleProps): React.ReactElement | null {
+  var visibility = useButtonVisibility(props.buttonVisibility);
+  if (!visibility.buttons.panel) return null;
+  return h(NotesToggleButton, props);
+}
+
+function NotesToggleButton(props: NotesToggleProps): React.ReactElement | null {
   var t = translateFor(props);
   var toggle = props.toggle;
   var label = t('toggle.label');
@@ -5184,6 +5427,8 @@ function NotesToggle(props: NotesToggleProps): React.ReactElement | null {
  * button — whose hook calls must be unconditional — to a child component.
  */
 function NotesChatMemo(props: NotesChatMemoProps): React.ReactElement | null {
+  var visibility = useButtonVisibility(props.buttonVisibility);
+  if (!visibility.buttons.saveChat) return null;
   if (typeof props.useChat !== 'function') return null;
   return h(NotesChatMemoButton, props);
 }
@@ -5385,6 +5630,12 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
  * hover scopes cannot clip it.
  */
 function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null {
+  var visibility = useButtonVisibility(props.buttonVisibility);
+  if (!visibility.buttons.savePrompt) return null;
+  return h(NotesPromptMemoButton, props);
+}
+
+function NotesPromptMemoButton(props: NotesPromptMemoProps): React.ReactElement | null {
   var t = translateFor(props);
   var labels: ChatMemoLabels = {
     you: t('chat.you'),
@@ -5564,6 +5815,12 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
  * follows column resizes and the sidebar's expanded state.
  */
 function NotesHeroToggle(props: NotesHeroToggleProps): React.ReactElement | null {
+  var visibility = useButtonVisibility(props.buttonVisibility);
+  if (!visibility.buttons.panel) return null;
+  return h(NotesHeroToggleButton, props);
+}
+
+function NotesHeroToggleButton(props: NotesHeroToggleProps): React.ReactElement | null {
   var t = translateFor(props);
   var binding = props.mountedBinding;
   var drawer = props.drawer;
@@ -5701,6 +5958,85 @@ function NotesDrawer(props: NotesDrawerProps): React.ReactElement | null {
 }
 
 // ---------------------------------------------------------------------
+// Settings → Side Memo
+// ---------------------------------------------------------------------
+
+interface SettingsButtonRow {
+  key: ButtonKey;
+  labelKey: string;
+  hintKey: string;
+  Icon: (props: IconProps) => React.ReactElement;
+}
+
+var SETTINGS_BUTTON_ROWS: SettingsButtonRow[] = [
+  { key: 'panel', labelKey: 'settings.panel.label', hintKey: 'settings.panel.hint', Icon: IconNote },
+  { key: 'saveChat', labelKey: 'settings.chat.label', hintKey: 'settings.chat.hint', Icon: IconChatMemo },
+  { key: 'savePrompt', labelKey: 'settings.prompt.label', hintKey: 'settings.prompt.hint', Icon: IconPromptMemo }
+];
+
+/**
+ * The Side Memo page registered in DSH Settings. Every row is a full-width
+ * ARIA switch, so the whole row is clickable and keyboard-operable. The store
+ * is shared with the launcher wrappers, making each change take effect at once.
+ */
+function NotesSettings(props: NotesSettingsProps): React.ReactElement {
+  var t = translateFor(props);
+  var store = props.buttonVisibility;
+  var visibility = useButtonVisibility(store);
+  var shown = 0;
+  for (var index = 0; index < BUTTON_KEYS.length; index += 1) {
+    if (visibility.buttons[BUTTON_KEYS[index]] !== false) shown += 1;
+  }
+  var rows = SETTINGS_BUTTON_ROWS.map(function (row) {
+    var visible = visibility.buttons[row.key] !== false;
+    var label = t(row.labelKey);
+    return h('button', {
+      key: row.key,
+      type: 'button',
+      role: 'switch',
+      className: 'dsm-settings-row',
+      'aria-checked': visible,
+      'aria-label': label,
+      'aria-describedby': 'dsm-setting-hint-' + row.key,
+      'data-side-memo-setting': row.key,
+      onClick: function () {
+        store.toggle(row.key);
+      }
+    },
+      h('span', { className: 'dsm-settings-row-icon', 'aria-hidden': 'true' }, h(row.Icon, { size: 16 })),
+      h('span', { className: 'dsm-settings-row-copy' },
+        h('span', { className: 'dsm-settings-row-label' }, label),
+        h('span', { className: 'dsm-settings-row-hint', id: 'dsm-setting-hint-' + row.key }, t(row.hintKey))
+      ),
+      h('span', { className: 'dsm-settings-control', 'aria-hidden': 'true' },
+        h('span', { className: 'dsm-settings-state' }, t(visible ? 'settings.shown' : 'settings.hidden')),
+        h('span', { className: 'dsm-settings-switch' }, h('span', { className: 'dsm-settings-thumb' }))
+      )
+    );
+  });
+  return h('div', { className: 'dsm-settings', 'data-side-memo-settings': 'true' },
+    h('div', { className: 'dsm-settings-card' },
+      h('div', { className: 'dsm-settings-head' },
+        h('span', { className: 'dsm-settings-mark', 'aria-hidden': 'true' }, h(IconNote, { size: 18 })),
+        h('div', { className: 'dsm-settings-copy' },
+          h('h2', { className: 'dsm-settings-title' }, t('settings.heading')),
+          h('div', { className: 'dsm-settings-description' }, t('settings.description'))
+        ),
+        h('span', { className: 'dsm-settings-count', 'aria-live': 'polite' },
+          t('settings.count', { shown: shown, total: BUTTON_KEYS.length }))
+      ),
+      h('div', { className: 'dsm-settings-list', role: 'group', 'aria-label': t('settings.listLabel') }, rows)
+    ),
+    visibility.saveFailed
+      ? h('div', { className: 'dsm-settings-warning', role: 'alert' },
+          h('span', { className: 'dsm-settings-warning-icon', 'aria-hidden': 'true' }, h(IconAlert, { size: 15 })),
+          h('span', null, t('settings.saveFailed')))
+      : null,
+    h('div', { className: 'dsm-settings-foot' }, t('settings.footnote'))
+  );
+}
+
+// ---------------------------------------------------------------------
 // Plugin body
 // ---------------------------------------------------------------------
 
@@ -5725,6 +6061,7 @@ function apply(ctx: DshClientContext): void {
   var notes = createNotesStore();
   var drawer = createDrawerStore();
   var openRequest = createOpenRequestStore();
+  var buttonVisibility = createButtonVisibilityStore();
   var mountedBinding = createMountedBinding(function () {
     return ctx.sidebarRight;
   });
@@ -5743,6 +6080,34 @@ function apply(ctx: DshClientContext): void {
   }, 'side-memo: locale');
 
   ctx.effect(injectStyles, 'side-memo: styles');
+
+  ctx.effect(function () {
+    return ctx.slots.inject('settings.section', function () {
+      return ctx.slots.register({
+        name: 'settings.section',
+        id: PKG,
+        order: 50,
+        label: function () {
+          return fallbackT('settings.title');
+        },
+        locale: NS,
+        inject: function () {
+          return { buttonVisibility: buttonVisibility };
+        }
+      }, NotesSettings);
+    });
+  }, 'side-memo: settings');
+
+  ctx.effect(function () {
+    return ctx.slots.inject('settings.section.icon', function () {
+      return ctx.slots.register({
+        name: 'settings.section.icon',
+        id: PKG
+      }, function SideMemoSettingsIcon() {
+        return h(IconNote, { size: 16 });
+      });
+    });
+  }, 'side-memo: settings icon');
 
   ctx.effect(function () {
     return ctx.sidebarRightTabs.register({
@@ -5853,7 +6218,7 @@ function apply(ctx: DshClientContext): void {
         order: 30,
         locale: NS,
         inject: function () {
-          return { toggle: toggleNotes };
+          return { toggle: toggleNotes, buttonVisibility: buttonVisibility };
         }
       }, NotesToggle);
     });
@@ -5869,7 +6234,7 @@ function apply(ctx: DshClientContext): void {
         order: 31,
         locale: NS,
         inject: function () {
-          return { reveal: revealNotes, notes: notes, openRequest: openRequest };
+          return { reveal: revealNotes, notes: notes, openRequest: openRequest, buttonVisibility: buttonVisibility };
         }
       }, NotesChatMemo);
     });
@@ -5886,7 +6251,7 @@ function apply(ctx: DshClientContext): void {
         order: 45,
         locale: NS,
         inject: function () {
-          return { notes: notes, openRequest: openRequest, reveal: revealNotes };
+          return { notes: notes, openRequest: openRequest, reveal: revealNotes, buttonVisibility: buttonVisibility };
         }
       }, NotesPromptMemo);
     });
@@ -5905,7 +6270,8 @@ function apply(ctx: DshClientContext): void {
           return {
             toggle: toggleNotes,
             drawer: drawer,
-            mountedBinding: mountedBinding
+            mountedBinding: mountedBinding,
+            buttonVisibility: buttonVisibility
           };
         }
       }, NotesHeroToggle);
@@ -6074,6 +6440,7 @@ if (typeof window !== 'undefined' && window.__dsmTestHooks === true) {
     chatMemoEntries: chatMemoEntries,
     chatMemoDraft: chatMemoDraft,
     createOpenRequestStore: createOpenRequestStore,
+    createButtonVisibilityStore: createButtonVisibilityStore,
     promptMemoDraft: promptMemoDraft
   };
 }

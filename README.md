@@ -9,7 +9,7 @@
 A lightweight, toggleable **right-side notes panel** for [DeepSeek Harness](https://deepseek.com/harness). Jot memos while you chat — text, inline images, and labels — copy them with one click, star favorites to keep them pinned at the top, and move everything in or out as an Excel workbook. When a conversation is worth keeping, one click turns it into a memo.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.3.1-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.4.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -40,6 +40,16 @@ dsh plugin --profile desktop add dsh-side-memo
 After installing, the **Side Memo** icon is already available in the Session header — at the header's right edge, including before any Session exists (the first screen) and on the new-Session welcome screen. Open it from there, from the Session header's right-side utilities, or from the right sidebar's add/guide control. If the icon does not appear, restart DSH once so the new plugin bundle is loaded.
 
 To remove it, use **Settings → Plugins** in DSH (or the equivalent `dsh plugin` command for your profile).
+
+## Settings
+
+Open DSH **Settings** and select **Side Memo** to choose which plugin shortcuts appear:
+
+- **Side Memo panel button** — the header icon that opens and closes the notes panel, including on the new-Session screen.
+- **Save chat as memo** — the header menu for saving the whole conversation or only your prompts. This controls the menu button named "Save chat as memo".
+- **Save this prompt as memo** — the quick-save button that appears in a message's action row when you hover over your own prompt.
+
+Changes apply immediately without restarting DSH. The preferences are saved in this browser's `localStorage` under `dsh.side-memo.buttons.v1`, separately from your memos. Hiding a shortcut only removes that entry point: it does not delete any memos or close a panel that is already open. If the browser refuses local storage, the switches still apply for the current session and the section shows a warning.
 
 ## What it does
 
@@ -80,7 +90,7 @@ Imports add new notes without overwriting existing ones. Images remain local and
 
 - **No network access** and no external services.
 - **No Host data access** and no agent-facing tools. The Host half is an empty `apply()`.
-- Memos and images stay in this browser (`localStorage` for notes, under the `dsh.side-memo.notes.v1` key; IndexedDB for image data, under the `dsh-side-memo-images` database); they are not encrypted or synced across devices.
+- Memos, images and display preferences stay in this browser (`localStorage` for notes under the `dsh.side-memo.notes.v1` key and shortcut visibility under `dsh.side-memo.buttons.v1`; IndexedDB for image data under the `dsh-side-memo-images` database); they are not encrypted or synced across devices.
 - Clipboard writes happen only when you click copy.
 - Excel files are read from and written to your machine through the browser's file picker/download — they are never uploaded.
 

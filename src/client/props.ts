@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 
 import type {
+  ButtonVisibilityStore,
   ComposerInputActions,
   DrawerStore,
   MountedBinding,
@@ -47,6 +48,8 @@ export interface NotesTitleProps {
 
 export interface NotesToggleProps extends BaseProps {
   toggle?: () => void;
+  /** Injected by the host; omitted callers keep the default visible state. */
+  buttonVisibility?: ButtonVisibilityStore;
 }
 
 export interface NotesHeroToggleProps extends NotesToggleProps {
@@ -71,6 +74,7 @@ export interface NotesChatMemoProps extends BaseProps {
   openRequest: OpenRequestStore;
   reveal?: () => void;
   useChat?: UseChat;
+  buttonVisibility?: ButtonVisibilityStore;
 }
 
 /**
@@ -82,4 +86,10 @@ export interface NotesPromptMemoProps extends BaseProps {
   notes: NotesStore;
   openRequest: OpenRequestStore;
   reveal?: () => void;
+  buttonVisibility?: ButtonVisibilityStore;
+}
+
+/** The Side Memo page in DSH Settings. */
+export interface NotesSettingsProps extends BaseProps {
+  buttonVisibility: ButtonVisibilityStore;
 }

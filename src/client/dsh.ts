@@ -32,6 +32,8 @@ export interface DshSlotRegisterOptions {
   key?: string;
   id?: string;
   order?: number;
+  /** Navigation label for `settings.section`, resolved by the host. */
+  label?: string | (() => string);
   locale?: string;
   inject?: () => Record<string, unknown>;
   children?: unknown;

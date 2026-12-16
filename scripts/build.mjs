@@ -11,7 +11,7 @@
  * installs never need the dev toolchain; CI asserts they match a fresh build.
  */
 import ts from 'typescript';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -125,8 +125,22 @@ const hostOutputs = emit([resolve(ROOT, 'src/host/index.ts')], {
 });
 const hostArtifact = BANNER + outputFor(hostOutputs, '/host/index.js').replace(/\n+$/, '') + '\n';
 
-await writeFile(resolve(ROOT, 'client.js'), clientArtifact, 'utf8');
-await writeFile(resolve(ROOT, 'index.js'), hostArtifact, 'utf8');
+// The Host artifact is imported in place by a running DSH process, which can
+// hold it open against replacement on Windows. Its content only changes with
+// src/host, so leave an identical artifact untouched instead of failing the
+// build (and the test pretest step) the plugin is running inside.
+async function writeIfChanged(path, contents) {
+  try {
+    if ((await readFile(path, 'utf8')) === contents) return false;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  await writeFile(path, contents, 'utf8');
+  return true;
+}
+
+await writeIfChanged(resolve(ROOT, 'client.js'), clientArtifact);
+await writeIfChanged(resolve(ROOT, 'index.js'), hostArtifact);
 process.stderr.write(
   'build: client.js ' +
     Buffer.byteLength(clientArtifact, 'utf8') +

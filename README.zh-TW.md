@@ -9,7 +9,7 @@
 一個輕量、可開關的 **右側便箋面板**，為 [DeepSeek Harness](https://deepseek.com/harness) 打造。聊天時隨手記下內容——文字、內嵌圖片與標籤——一鍵複製，收藏常用便箋讓它始終置頂，還能把所有便箋整批匯入或匯出為 Excel 活頁簿。對話值得保留時，點一下就能把它存成便箋。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.3.1-4D6BFE)
+![Version](https://img.shields.io/badge/version-1.4.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
@@ -40,6 +40,16 @@ dsh plugin --profile desktop add dsh-side-memo
 安裝後，**側邊便箋** 圖示已經出現在工作階段標題列上——位於標題列最右側，包括尚未建立任何工作階段時（首屏）以及新工作階段歡迎畫面。你可以從那裡開啟它，也可以從工作階段標題列右側的功能區，或右側邊欄的加入/引導控制項開啟。如果沒看到圖示，請重新啟動 DSH 一次，讓新的外掛套件完成載入。
 
 要移除它，請在 DSH 的 **設定 → 外掛** 中操作（或使用與你的設定檔對應的 `dsh plugin` 指令）。
+
+## 設定
+
+開啟 DSH 的 **設定** 並選擇 **側邊便箋**，即可選擇要顯示哪些外掛捷徑：
+
+- **側邊便箋面板按鈕**——標題列上用來開啟與收合便箋面板的圖示，包括新工作階段畫面。
+- **儲存對話為便箋**——標題列上用來儲存整段對話或只儲存你的提問的選單。此項控制名為「Save chat as memo」的選單按鈕。
+- **儲存這則提問為便箋**——將游標移到自己的提問上時，操作列中出現的快速儲存按鈕。
+
+變更會立即生效，無需重新啟動 DSH。偏好與便箋分開儲存在目前瀏覽器的 `localStorage`（鍵為 `dsh.side-memo.buttons.v1`）。隱藏按鈕只會移除對應入口，不會刪除便箋，也不會關閉已經開啟的面板。若瀏覽器禁止本機儲存，開關仍會在目前工作階段生效，設定區塊會顯示警告。
 
 ## 功能
 
@@ -82,7 +92,7 @@ dsh plugin --profile desktop add dsh-side-memo
 
 - **不存取網路**，也不使用任何外部服務。
 - **不存取 Host 資料**，不提供任何給代理程式（agent）使用的工具。Host 端只有空的 `apply()`。
-- 便箋與圖片只留在目前瀏覽器（便箋存於 `localStorage` 的 `dsh.side-memo.notes.v1` 鍵，圖片資料存於 `dsh-side-memo-images` 這個 IndexedDB 資料庫）；不會加密，也不會跨裝置同步。
+- 便箋、圖片與顯示偏好只留在目前瀏覽器（便箋存於 `localStorage` 的 `dsh.side-memo.notes.v1` 鍵，捷徑按鈕可見性存於 `dsh.side-memo.buttons.v1`，圖片資料存於 `dsh-side-memo-images` 這個 IndexedDB 資料庫）；不會加密，也不會跨裝置同步。
 - 只有在你點擊複製時才會寫入剪貼簿。
 - Excel 檔透過瀏覽器的檔案選擇器/下載在你的電腦上讀寫——絕不會被上傳。
 
