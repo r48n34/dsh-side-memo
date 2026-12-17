@@ -27,6 +27,7 @@ import type {
   ButtonVisibility,
   ButtonVisibilitySnapshot,
   ButtonVisibilityStore,
+  ChatSaveAction,
   ChatMemoDraft,
   ChatMemoEntry,
   ChatMemoLabels,
@@ -49,6 +50,10 @@ import type {
   ImportEntry,
   ImportedNote,
   NotesSnapshot,
+  NotesPreferences,
+  NotesPreferencesSnapshot,
+  NotesPreferencesStore,
+  MemoSortOrder,
   MemoDragPayload,
   MountedBinding,
   MountedSessionStore,
@@ -75,7 +80,10 @@ var IMAGE_DB_VERSION = 1;
 var IMAGE_DB_STORE = 'images';
 var MAX_NOTES = 300;
 var BUTTON_VISIBILITY_STORAGE_KEY = 'dsh.side-memo.buttons.v1';
+var PREFERENCES_STORAGE_KEY = 'dsh.side-memo.preferences.v1';
 var BUTTON_KEYS: ButtonKey[] = ['panel', 'saveChat', 'savePrompt'];
+var MEMO_SORT_ORDERS: MemoSortOrder[] = ['updated', 'created', 'title'];
+var CHAT_SAVE_ACTIONS: ChatSaveAction[] = ['ask', 'chat', 'prompts'];
 var MAX_TITLE = 120;
 var MAX_BODY = 8000;
 // Labels are short free-form tags. They are part of the notes payload, so
@@ -226,12 +234,14 @@ var zh = {
   'chat.menu.chatNote': '我的提问和助手的回答',
   'chat.menu.prompts': '只保存我的提问',
   'chat.menu.promptsNote': '保留你发送过的内容',
+  'chat.direct.chat': '将整段对话保存为便签',
+  'chat.direct.prompts': '将我的提问保存为便签',
   'prompt.create': '把这条提问存成便签',
   'prompt.createAria': '把这条提问保存为便签',
-  // Settings → Side Memo: which shortcut buttons are visible.
+  // Settings → Side Memo.
   'settings.title': '侧边便签',
+  'settings.description': '调整侧边便签的保存、列表、编辑和拖放方式。更改会立即生效，并保存在此浏览器中。',
   'settings.heading': '快捷按钮',
-  'settings.description': '选择要显示哪些侧边便签入口。更改会立即生效，并保存在此浏览器中。',
   'settings.count': '已显示 {shown}/{total}',
   'settings.listLabel': '侧边便签按钮可见性',
   'settings.panel.label': '侧边便签面板按钮',
@@ -242,8 +252,38 @@ var zh = {
   'settings.prompt.hint': '悬停在你发送的消息上时，显示快捷保存按钮。',
   'settings.shown': '显示',
   'settings.hidden': '隐藏',
+  'settings.saving.heading': '保存便签',
+  'settings.openAfterSave.label': '保存后打开面板',
+  'settings.openAfterSave.hint': '关闭后，保存对话或提问仍会创建便签并显示结果，但不会打开面板或切换当前显示的便签。',
+  'settings.chatSaveAction.label': '顶部保存对话按钮',
+  'settings.chatSaveAction.hint': '选择每次询问保存方式，或按固定范围直接保存。',
+  'settings.chatSaveAction.ask': '每次询问',
+  'settings.chatSaveAction.chat': '保存整段对话',
+  'settings.chatSaveAction.prompts': '只保存我的提问',
+  'settings.list.heading': '便签列表',
+  'settings.sort.label': '便签排序方式',
+  'settings.sort.hint': '选择列表中的显示顺序，不会改变导出的行顺序。',
+  'settings.sort.updated': '最近更新',
+  'settings.sort.created': '最近创建',
+  'settings.sort.title': '标题 A–Z',
+  'settings.pinFavorites.label': '收藏置顶',
+  'settings.pinFavorites.hint': '让收藏的便签始终显示在其他便签之前。',
+  'settings.showPreviews.label': '显示便签摘要',
+  'settings.showPreviews.hint': '在标题下显示一行内容预览。隐藏后，搜索仍会查找便签内容。',
+  'settings.groupByLabel.label': '按标签分组',
+  'settings.groupByLabel.hint': '在每个标签下显示对应的便签。没有标签时会暂时不分组，并保留此设置。',
+  'settings.writing.heading': '编写和分享',
+  'settings.spellCheck.label': '编写时拼写检查',
+  'settings.spellCheck.hint': '在便签标题和正文中使用浏览器的拼写建议。',
+  'settings.includeTitleOnCopy.label': '复制时包含标题',
+  'settings.includeTitleOnCopy.hint': '复制文本时，在正文前加入标题和一个空行。纯图片便签仍按图片复制。',
+  'settings.enableDragToChat.label': '拖放便签到聊天框',
+  'settings.enableDragToChat.hint': '拖放便签以把文字插入聊天输入框。关闭后不影响向编辑器拖入图片。',
   'settings.saveFailed': '无法将偏好保存到此浏览器。你的更改仅在当前会话中生效。',
-  'settings.footnote': '隐藏按钮不会删除便签，也不会关闭当前已打开的面板。'
+  'settings.reset': '恢复默认设置',
+  'settings.reset.confirm': '确认恢复默认',
+  'settings.reset.hint': '恢复此页面上的所有侧边便签设置，不会删除便签、标签或图片。',
+  'settings.reset.done': '已恢复默认设置。'
 };
 
 var en = {
@@ -353,12 +393,14 @@ var en = {
   'chat.menu.chatNote': 'My prompts and the replies',
   'chat.menu.prompts': 'Save only my prompts',
   'chat.menu.promptsNote': 'What I sent, nothing else',
+  'chat.direct.chat': 'Save whole conversation as memo',
+  'chat.direct.prompts': 'Save my prompts as memo',
   'prompt.create': 'Save this prompt as memo',
   'prompt.createAria': 'Save this prompt as a memo',
-  // Settings → Side Memo: which shortcut buttons are visible.
+  // Settings → Side Memo.
   'settings.title': 'Side Memo',
+  'settings.description': 'Tune how Side Memo saves, lists, edits, and moves memos. Changes apply immediately and are saved in this browser.',
   'settings.heading': 'Shortcut buttons',
-  'settings.description': 'Choose which Side Memo shortcuts appear in DSH. Changes apply immediately and are saved in this browser.',
   'settings.count': '{shown} of {total} shown',
   'settings.listLabel': 'Side Memo button visibility',
   'settings.panel.label': 'Side Memo panel button',
@@ -369,8 +411,38 @@ var en = {
   'settings.prompt.hint': 'Shows a quick-save button when you hover over your messages.',
   'settings.shown': 'Shown',
   'settings.hidden': 'Hidden',
-  'settings.saveFailed': 'Could not save your preference to this browser. Your changes apply only to this session.',
-  'settings.footnote': 'Hiding a button does not delete your memos or close a panel that is already open.'
+  'settings.saving.heading': 'Saving memos',
+  'settings.openAfterSave.label': 'Open panel after saving a memo',
+  'settings.openAfterSave.hint': 'When off, saving a chat or prompt still creates the memo and shows its result, without opening the panel or switching the memo on screen.',
+  'settings.chatSaveAction.label': 'Save-chat header button',
+  'settings.chatSaveAction.hint': 'Choose whether the header button asks each time or saves a fixed scope immediately.',
+  'settings.chatSaveAction.ask': 'Ask each time',
+  'settings.chatSaveAction.chat': 'Save whole conversation',
+  'settings.chatSaveAction.prompts': 'Save only my prompts',
+  'settings.list.heading': 'Notes list',
+  'settings.sort.label': 'Sort memos by',
+  'settings.sort.hint': 'Choose the order shown in the list. Exported row order does not change.',
+  'settings.sort.updated': 'Recently updated',
+  'settings.sort.created': 'Recently created',
+  'settings.sort.title': 'Title A–Z',
+  'settings.pinFavorites.label': 'Pin favorites to top',
+  'settings.pinFavorites.hint': 'Keep starred memos above the rest of the list.',
+  'settings.showPreviews.label': 'Show memo previews',
+  'settings.showPreviews.hint': 'Show a line of memo text under its title. Search still looks inside hidden previews.',
+  'settings.groupByLabel.label': 'Group memos by label',
+  'settings.groupByLabel.hint': 'Show a memo under each of its labels. Without labels the list stays ungrouped and this setting is kept.',
+  'settings.writing.heading': 'Writing and sharing',
+  'settings.spellCheck.label': 'Spell check while writing',
+  'settings.spellCheck.hint': 'Use the browser’s spelling suggestions in the memo title and body.',
+  'settings.includeTitleOnCopy.label': 'Include title when copying',
+  'settings.includeTitleOnCopy.hint': 'Put the memo title and a blank line before its text when copying. Image-only memos still copy as images.',
+  'settings.enableDragToChat.label': 'Drag memos into chat',
+  'settings.enableDragToChat.hint': 'Drag a memo into the chat box to insert its text. Turning this off does not affect image drops into the editor.',
+  'settings.saveFailed': 'Could not save your preferences to this browser. Your changes apply only to this session.',
+  'settings.reset': 'Restore defaults',
+  'settings.reset.confirm': 'Confirm restore',
+  'settings.reset.hint': 'Restores every Side Memo setting on this page. Memos, labels, and images are not changed.',
+  'settings.reset.done': 'Default settings restored.'
 };
 
 // ---------------------------------------------------------------------
@@ -603,30 +675,34 @@ var STYLE = [
   '.dsm-drawer-icon{display:flex;align-items:center;color:var(--dsw-alias-label-secondary)}',
   '.dsm-drawer-title{flex:1 1 auto;min-width:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}',
   '.dsm-drawer-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}',
-  // Settings → Side Memo. The section uses the host's theme tokens only, so
-  // both the rounded shortcut card and its switches follow light/dark themes.
-  '.dsm-settings{display:flex;flex-direction:column;gap:12px;width:100%;max-width:620px;box-sizing:border-box;',
+  // Settings → Side Memo. Cards, selects, and switches use host theme tokens,
+  // so light and dark themes follow DSH without hard-coded colors.
+  '.dsm-settings{display:flex;flex-direction:column;gap:12px;width:100%;max-width:660px;box-sizing:border-box;',
   'color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:1.45}',
+  '.dsm-settings-head{display:flex;align-items:flex-start;gap:12px;padding:2px 2px 4px;box-sizing:border-box}',
   '.dsm-settings-card{box-sizing:border-box;overflow:hidden;border:1px solid var(--dsw-alias-border-l1);',
   'border-radius:14px;background:var(--dsw-alias-bg-layer-1)}',
-  '.dsm-settings-head{display:flex;align-items:flex-start;gap:12px;padding:16px 16px 14px}',
+  '.dsm-settings-section-head{display:flex;align-items:center;gap:10px;min-height:24px;padding:13px 16px 11px;box-sizing:border-box}',
+  '.dsm-settings-section-title{margin:0;flex:1 1 auto;min-width:0;font-size:12px;font-weight:600;line-height:1.4;',
+  'letter-spacing:.02em;color:var(--dsw-alias-label-secondary)}',
   '.dsm-settings-mark{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:34px;height:34px;',
   'box-sizing:border-box;border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-brand-primary)}',
   '.dsm-settings-copy{flex:1 1 auto;min-width:0}',
   '.dsm-settings-title{margin:0;font-size:14px;font-weight:600;line-height:1.35;color:var(--dsw-alias-label-primary)}',
   '.dsm-settings-description{margin-top:3px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}',
   '.dsm-settings-count{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:22px;',
-  'margin-top:2px;padding:0 8px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;',
+  'margin-left:auto;padding:0 8px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;',
   'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:500;',
   'font-variant-numeric:tabular-nums;white-space:nowrap}',
   '.dsm-settings-list{display:flex;flex-direction:column;border-top:1px solid var(--dsw-alias-border-l1)}',
   '.dsm-settings-row{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;margin:0;padding:12px 16px;',
   'border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;outline:none;',
   '-webkit-appearance:none;appearance:none;transition:background-color .14s ease}',
-  '.dsm-settings-row+.dsm-settings-row{border-top:1px solid var(--dsw-alias-border-l1)}',
+  '.dsm-settings-list>*+*{border-top:1px solid var(--dsw-alias-border-l1)}',
   '.dsm-settings-row:hover{background:var(--dsw-alias-bg-layer-2)}',
   '.dsm-settings-row:active{background:var(--dsw-alias-bg-layer-1)}',
   '.dsm-settings-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
+  '.dsm-settings-entry{display:flex;align-items:center;gap:11px;box-sizing:border-box;padding:12px 16px}',
   '.dsm-settings-row-icon{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:30px;height:30px;',
   'box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;',
   'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);',
@@ -650,14 +726,25 @@ var STYLE = [
   'border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary)}',
   '.dsm-settings-row[aria-checked="true"] .dsm-settings-thumb{',
   'background:var(--dsw-alias-bg-layer-1);transform:translateX(14px)}',
+  '.dsm-settings-select{flex:0 0 auto;width:188px;max-width:48%;min-width:0;height:32px;padding:0 8px;box-sizing:border-box;',
+  'border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);',
+  'color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.4;cursor:pointer}',
+  '.dsm-settings-select:hover{border-color:var(--dsw-alias-brand-primary)}',
+  '.dsm-settings-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
   '.dsm-settings-warning{display:flex;align-items:flex-start;gap:7px;padding:9px 11px;box-sizing:border-box;',
   'border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);',
   'color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:1.5}',
   '.dsm-settings-warning-icon{display:flex;flex:0 0 auto;margin-top:2px}',
-  '.dsm-settings-foot{display:flex;align-items:flex-start;gap:6px;padding:0 2px;font-size:11.5px;line-height:1.5;',
-  'color:var(--dsw-alias-label-secondary)}',
+  '.dsm-settings-reset{display:flex;align-items:center;gap:12px;padding:12px 16px;box-sizing:border-box;',
+  'border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}',
+  '.dsm-settings-reset-copy{flex:1 1 auto;min-width:0;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}',
+  '.dsm-settings-reset-action{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}',
+  '.dsm-settings-reset-btn{flex:0 0 auto;white-space:nowrap}',
+  '.dsm-settings-reset-notice{margin:0;font-size:11px;line-height:1.3;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
   '@media (prefers-reduced-motion:reduce){.dsm-settings-row,.dsm-settings-row-icon,.dsm-settings-state,',
   '.dsm-settings-switch,.dsm-settings-thumb{transition:none}}',
+  '@media (max-width:460px){.dsm-settings-entry{align-items:flex-start;flex-wrap:wrap}',
+  '.dsm-settings-select{width:100%;max-width:none;margin-left:0}}',
   '.dsm-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;',
   'clip:rect(0,0,0,0);white-space:nowrap;border:0}'
 ].join('');
@@ -2422,7 +2509,7 @@ function cloneButtonVisibility(buttons: ButtonVisibility): ButtonVisibility {
   return { panel: buttons.panel, saveChat: buttons.saveChat, savePrompt: buttons.savePrompt };
 }
 
-function buttonVisibilityStorage(): Storage | null {
+function preferenceStorage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch (error) {
@@ -2431,19 +2518,48 @@ function buttonVisibilityStorage(): Storage | null {
 }
 
 /**
+ * Follow writes made by other tabs or windows. The browser only delivers
+ * `storage` events to documents that did not make the write, so adopting one
+ * never echoes back as another write. Returns a cleanup for plugin unload/HMR.
+ */
+function watchPreferenceStorage(
+  key: string,
+  storage: Storage | null,
+  onChange: (raw: string | null) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return function () {};
+  }
+  function onStorage(event: StorageEvent): void {
+    if (event.key !== null && event.key !== key) return;
+    if (event.storageArea !== null && event.storageArea !== undefined && event.storageArea !== storage) return;
+    try {
+      onChange(event.newValue);
+    } catch (error) {
+      console.error('[dsh-side-memo] preference sync listener failed', error);
+    }
+  }
+  try {
+    window.addEventListener('storage', onStorage);
+  } catch (error) {
+    return function () {};
+  }
+  return function () {
+    try {
+      window.removeEventListener('storage', onStorage);
+    } catch (error) {
+      // A torn-down window has already dropped its listeners.
+    }
+  };
+}
+
+/**
  * Read the saved visibility map. A missing, malformed or partially written
  * payload falls back per key to visible, so an upgrade or a damaged preference
  * can never make a launcher disappear permanently.
  */
-function readButtonVisibility(storage: Storage | null): ButtonVisibility {
+function parseButtonVisibility(raw: string | null): ButtonVisibility {
   var buttons = defaultButtonVisibility();
-  if (storage === null) return buttons;
-  var raw: string | null;
-  try {
-    raw = storage.getItem(BUTTON_VISIBILITY_STORAGE_KEY);
-  } catch (error) {
-    return buttons;
-  }
   if (raw === null) return buttons;
   try {
     var parsed: unknown = JSON.parse(raw);
@@ -2460,13 +2576,22 @@ function readButtonVisibility(storage: Storage | null): ButtonVisibility {
   return buttons;
 }
 
+function readButtonVisibility(storage: Storage | null): ButtonVisibility {
+  if (storage === null) return defaultButtonVisibility();
+  try {
+    return parseButtonVisibility(storage.getItem(BUTTON_VISIBILITY_STORAGE_KEY));
+  } catch (error) {
+    return defaultButtonVisibility();
+  }
+}
+
 /**
  * Shared visibility preferences, persisted in this browser. Toggling updates
  * the snapshot first so the Settings switches and the launcher buttons react
  * immediately, even if the browser refuses to persist the change.
  */
 function createButtonVisibilityStore(): ButtonVisibilityStore {
-  var storage = buttonVisibilityStorage();
+  var storage = preferenceStorage();
   var buttons = readButtonVisibility(storage);
   var snapshot: ButtonVisibilitySnapshot = { buttons: buttons, saveFailed: false };
   var listeners = new Set<() => void>();
@@ -2479,6 +2604,30 @@ function createButtonVisibilityStore(): ButtonVisibilityStore {
       }
     });
   }
+  function commit(next: ButtonVisibility): void {
+    buttons = next;
+    var saveFailed = false;
+    if (storage === null) {
+      saveFailed = true;
+    } else {
+      try {
+        storage.setItem(BUTTON_VISIBILITY_STORAGE_KEY, JSON.stringify(buttons));
+      } catch (error) {
+        saveFailed = true;
+        console.warn('[dsh-side-memo] could not persist button visibility', error);
+      }
+    }
+    snapshot = { buttons: buttons, saveFailed: saveFailed };
+    emit();
+  }
+  var unwatch = watchPreferenceStorage(BUTTON_VISIBILITY_STORAGE_KEY, storage, function (raw) {
+    var next = parseButtonVisibility(raw);
+    var current = buttons;
+    if (current.panel === next.panel && current.saveChat === next.saveChat && current.savePrompt === next.savePrompt && !snapshot.saveFailed) return;
+    buttons = next;
+    snapshot = { buttons: buttons, saveFailed: false };
+    emit();
+  });
   return {
     subscribe: function (listener) {
       listeners.add(listener);
@@ -2493,20 +2642,14 @@ function createButtonVisibilityStore(): ButtonVisibilityStore {
       if (BUTTON_KEYS.indexOf(key) === -1) return;
       var next = cloneButtonVisibility(buttons);
       next[key] = !next[key];
-      buttons = next;
-      var saveFailed = false;
-      if (storage === null) {
-        saveFailed = true;
-      } else {
-        try {
-          storage.setItem(BUTTON_VISIBILITY_STORAGE_KEY, JSON.stringify(buttons));
-        } catch (error) {
-          saveFailed = true;
-          console.warn('[dsh-side-memo] could not persist button visibility', error);
-        }
-      }
-      snapshot = { buttons: buttons, saveFailed: saveFailed };
-      emit();
+      commit(next);
+    },
+    reset: function () {
+      commit(defaultButtonVisibility());
+    },
+    dispose: function () {
+      unwatch();
+      unwatch = function () {};
     }
   };
 }
@@ -2524,12 +2667,236 @@ var inertButtonVisibility: ButtonVisibilityStore = {
   getSnapshot: function () {
     return allButtonsVisibleSnapshot;
   },
-  toggle: function () {}
+  toggle: function () {},
+  reset: function () {},
+  dispose: function () {}
 };
 
 /** Subscribe a launcher wrapper to the injected visibility preferences. */
 function useButtonVisibility(store: ButtonVisibilityStore | undefined): ButtonVisibilitySnapshot {
   var source = store === undefined || store === null ? inertButtonVisibility : store;
+  return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
+}
+
+// ---------------------------------------------------------------------
+// Settings → Side Memo: general preferences
+// ---------------------------------------------------------------------
+
+function defaultNotesPreferences(): NotesPreferences {
+  return {
+    openAfterSave: true,
+    chatSaveAction: 'ask',
+    sortOrder: 'updated',
+    pinFavorites: true,
+    showPreviews: true,
+    groupByLabel: false,
+    spellCheck: true,
+    includeTitleOnCopy: false,
+    enableDragToChat: true
+  };
+}
+
+function cloneNotesPreferences(preferences: NotesPreferences): NotesPreferences {
+  return {
+    openAfterSave: preferences.openAfterSave,
+    chatSaveAction: preferences.chatSaveAction,
+    sortOrder: preferences.sortOrder,
+    pinFavorites: preferences.pinFavorites,
+    showPreviews: preferences.showPreviews,
+    groupByLabel: preferences.groupByLabel,
+    spellCheck: preferences.spellCheck,
+    includeTitleOnCopy: preferences.includeTitleOnCopy,
+    enableDragToChat: preferences.enableDragToChat
+  };
+}
+
+function sameNotesPreferences(left: NotesPreferences, right: NotesPreferences): boolean {
+  return left.openAfterSave === right.openAfterSave
+    && left.chatSaveAction === right.chatSaveAction
+    && left.sortOrder === right.sortOrder
+    && left.pinFavorites === right.pinFavorites
+    && left.showPreviews === right.showPreviews
+    && left.groupByLabel === right.groupByLabel
+    && left.spellCheck === right.spellCheck
+    && left.includeTitleOnCopy === right.includeTitleOnCopy
+    && left.enableDragToChat === right.enableDragToChat;
+}
+
+/**
+ * Pick only known preference fields with their expected types. A damaged
+ * document falls back per field, so one bad value can never reset the rest.
+ */
+function normalizeNotesPreferences(value: unknown): NotesPreferences {
+  var preferences = defaultNotesPreferences();
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return preferences;
+  var record = value as Record<string, unknown>;
+  if (typeof record.openAfterSave === 'boolean') preferences.openAfterSave = record.openAfterSave;
+  if (typeof record.chatSaveAction === 'string' && CHAT_SAVE_ACTIONS.indexOf(record.chatSaveAction as ChatSaveAction) !== -1) {
+    preferences.chatSaveAction = record.chatSaveAction as ChatSaveAction;
+  }
+  if (typeof record.sortOrder === 'string' && MEMO_SORT_ORDERS.indexOf(record.sortOrder as MemoSortOrder) !== -1) {
+    preferences.sortOrder = record.sortOrder as MemoSortOrder;
+  }
+  if (typeof record.pinFavorites === 'boolean') preferences.pinFavorites = record.pinFavorites;
+  if (typeof record.showPreviews === 'boolean') preferences.showPreviews = record.showPreviews;
+  if (typeof record.groupByLabel === 'boolean') preferences.groupByLabel = record.groupByLabel;
+  if (typeof record.spellCheck === 'boolean') preferences.spellCheck = record.spellCheck;
+  if (typeof record.includeTitleOnCopy === 'boolean') preferences.includeTitleOnCopy = record.includeTitleOnCopy;
+  if (typeof record.enableDragToChat === 'boolean') preferences.enableDragToChat = record.enableDragToChat;
+  return preferences;
+}
+
+function parseNotesPreferences(raw: string | null): NotesPreferences {
+  if (raw === null) return defaultNotesPreferences();
+  try {
+    return normalizeNotesPreferences(JSON.parse(raw));
+  } catch (error) {
+    return defaultNotesPreferences();
+  }
+}
+
+function readNotesPreferences(storage: Storage | null): NotesPreferences {
+  if (storage === null) return defaultNotesPreferences();
+  try {
+    return parseNotesPreferences(storage.getItem(PREFERENCES_STORAGE_KEY));
+  } catch (error) {
+    return defaultNotesPreferences();
+  }
+}
+
+/** Validate one runtime update and copy it into `target`. */
+function applyNotesPreference(target: NotesPreferences, key: keyof NotesPreferences, value: unknown): boolean {
+  switch (key) {
+    case 'openAfterSave':
+      if (typeof value !== 'boolean') return false;
+      target.openAfterSave = value;
+      return true;
+    case 'chatSaveAction':
+      if (typeof value !== 'string' || CHAT_SAVE_ACTIONS.indexOf(value as ChatSaveAction) === -1) return false;
+      target.chatSaveAction = value as ChatSaveAction;
+      return true;
+    case 'sortOrder':
+      if (typeof value !== 'string' || MEMO_SORT_ORDERS.indexOf(value as MemoSortOrder) === -1) return false;
+      target.sortOrder = value as MemoSortOrder;
+      return true;
+    case 'pinFavorites':
+      if (typeof value !== 'boolean') return false;
+      target.pinFavorites = value;
+      return true;
+    case 'showPreviews':
+      if (typeof value !== 'boolean') return false;
+      target.showPreviews = value;
+      return true;
+    case 'groupByLabel':
+      if (typeof value !== 'boolean') return false;
+      target.groupByLabel = value;
+      return true;
+    case 'spellCheck':
+      if (typeof value !== 'boolean') return false;
+      target.spellCheck = value;
+      return true;
+    case 'includeTitleOnCopy':
+      if (typeof value !== 'boolean') return false;
+      target.includeTitleOnCopy = value;
+      return true;
+    case 'enableDragToChat':
+      if (typeof value !== 'boolean') return false;
+      target.enableDragToChat = value;
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Shared general preferences persisted as one browser-local document. Like the
+ * shortcut store, a change reaches subscribers even when the write fails, and
+ * the next successful write saves the whole in-memory state.
+ */
+function createNotesPreferencesStore(): NotesPreferencesStore {
+  var storage = preferenceStorage();
+  var preferences = readNotesPreferences(storage);
+  var snapshot: NotesPreferencesSnapshot = { preferences: preferences, saveFailed: false };
+  var listeners = new Set<() => void>();
+  function emit(): void {
+    listeners.forEach(function (listener) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[dsh-side-memo] preference listener failed', error);
+      }
+    });
+  }
+  function commit(next: NotesPreferences): void {
+    preferences = next;
+    var saveFailed = false;
+    if (storage === null) {
+      saveFailed = true;
+    } else {
+      try {
+        storage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+      } catch (error) {
+        saveFailed = true;
+        console.warn('[dsh-side-memo] could not persist preferences', error);
+      }
+    }
+    snapshot = { preferences: preferences, saveFailed: saveFailed };
+    emit();
+  }
+  var unwatch = watchPreferenceStorage(PREFERENCES_STORAGE_KEY, storage, function (raw) {
+    var next = parseNotesPreferences(raw);
+    if (sameNotesPreferences(preferences, next) && !snapshot.saveFailed) return;
+    preferences = next;
+    snapshot = { preferences: preferences, saveFailed: false };
+    emit();
+  });
+  return {
+    subscribe: function (listener) {
+      listeners.add(listener);
+      return function () {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: function () {
+      return snapshot;
+    },
+    set: function (key, value) {
+      if (typeof key !== 'string') return;
+      var next = cloneNotesPreferences(preferences);
+      if (!applyNotesPreference(next, key as keyof NotesPreferences, value)) return;
+      if (sameNotesPreferences(preferences, next)) return;
+      commit(next);
+    },
+    reset: function () {
+      commit(defaultNotesPreferences());
+    },
+    dispose: function () {
+      unwatch();
+      unwatch = function () {};
+    }
+  };
+}
+
+var defaultPreferencesSnapshot: NotesPreferencesSnapshot = {
+  preferences: defaultNotesPreferences(),
+  saveFailed: false
+};
+
+var inertNotesPreferences: NotesPreferencesStore = {
+  subscribe: function () {
+    return function () {};
+  },
+  getSnapshot: function () {
+    return defaultPreferencesSnapshot;
+  },
+  set: function () {},
+  reset: function () {},
+  dispose: function () {}
+};
+
+/** Subscribe a notes surface to the injected preferences. */
+function useNotesPreferences(store: NotesPreferencesStore | undefined): NotesPreferencesSnapshot {
+  var source = store === undefined || store === null ? inertNotesPreferences : store;
   return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
 }
 
@@ -2767,12 +3134,64 @@ function noteSnippetText(t: Translator, note: Note, imageCount = noteImageCount(
   return base === '' ? label : base + ' \u00b7 ' + label;
 }
 
-/** Favorites first, then most recently updated. */
-function sortNotes(list: Note[]): Note[] {
+interface SortNotesOptions {
+  sortOrder?: MemoSortOrder;
+  pinFavorites?: boolean;
+  titleOf?: (note: Note) => string;
+}
+
+function fallbackSortTitle(note: Note): string {
+  var title = typeof note.title === 'string' ? note.title.trim() : '';
+  if (title !== '') return title;
+  var lines = typeof note.body === 'string' ? note.body.split('\n') : [];
+  for (var index = 0; index < lines.length; index += 1) {
+    var line = lines[index].trim();
+    if (line !== '') return line;
+  }
+  return '';
+}
+
+function compareSortTitles(left: string, right: string): number {
+  var a = left.trim();
+  var b = right.trim();
+  try {
+    return a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+  } catch (error) {
+    var lowerA = a.toLocaleLowerCase();
+    var lowerB = b.toLocaleLowerCase();
+    return lowerA < lowerB ? -1 : lowerA > lowerB ? 1 : 0;
+  }
+}
+
+/**
+ * Default view order: favorites first, then most recently updated. Callers can
+ * choose another display order, stop pinning favorites, or supply the localized
+ * title shown in the list. Export intentionally keeps the defaults.
+ */
+function sortNotes(list: Note[], options?: SortNotesOptions): Note[] {
+  var order = options !== undefined && options.sortOrder !== undefined ? options.sortOrder : 'updated';
+  var pinFavorites = options === undefined || options.pinFavorites !== false;
+  var titleOf = options !== undefined && typeof options.titleOf === 'function' ? options.titleOf : fallbackSortTitle;
+  // Title mode can run hundreds of comparisons; derive each displayed title once.
+  var titles: Map<Note, string> | null = null;
+  if (order === 'title') {
+    titles = new Map<Note, string>();
+    for (var index = 0; index < list.length; index += 1) titles.set(list[index], titleOf(list[index]));
+  }
   return list.slice().sort(function (left, right) {
-    var leftFavorite = left.favorite === true ? 1 : 0;
-    var rightFavorite = right.favorite === true ? 1 : 0;
-    if (leftFavorite !== rightFavorite) return rightFavorite - leftFavorite;
+    if (pinFavorites) {
+      var leftFavorite = left.favorite === true ? 1 : 0;
+      var rightFavorite = right.favorite === true ? 1 : 0;
+      if (leftFavorite !== rightFavorite) return rightFavorite - leftFavorite;
+    }
+    if (order === 'created') {
+      return right.createdAt - left.createdAt || right.updatedAt - left.updatedAt;
+    }
+    if (order === 'title') {
+      var byTitle = compareSortTitles(titles === null ? '' : titles.get(left) || '', titles === null ? '' : titles.get(right) || '');
+      if (byTitle !== 0) return byTitle;
+      return right.updatedAt - left.updatedAt || right.createdAt - left.createdAt || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+    }
     return right.updatedAt - left.updatedAt;
   });
 }
@@ -2854,8 +3273,19 @@ function legacyCopy(text: string): boolean {
   }
 }
 
-function copyNoteContent(note: Note, images: ImageMap): Promise<boolean> {
-  var text = note.body.trim() === '' ? note.title : note.body;
+/** Plain text a copy action puts on the clipboard; empty means image fallback. */
+function noteCopyText(note: Note, includeTitle?: boolean): string {
+  var body = typeof note.body === 'string' ? note.body : '';
+  var title = typeof note.title === 'string' ? note.title : '';
+  var trimmedTitle = title.trim();
+  if (includeTitle === true && trimmedTitle !== '' && body.trim() !== '') {
+    return trimmedTitle + '\n\n' + body;
+  }
+  return body.trim() === '' ? title : body;
+}
+
+function copyNoteContent(note: Note, images: ImageMap, includeTitle?: boolean): Promise<boolean> {
+  var text = noteCopyText(note, includeTitle);
   if (text.trim() !== '') return copyToClipboard(text);
   var ids = noteImageIds(note);
   if (ids.length > 0) {
@@ -3501,6 +3931,8 @@ async function parseXlsxNotes(buffer: ArrayBuffer): Promise<ImportedNote[]> {
 function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   var t = translateFor(props);
   var notes = props.notes;
+  var preferencesStore = props.preferences === undefined || props.preferences === null ? inertNotesPreferences : props.preferences;
+  var preferences = useNotesPreferences(preferencesStore).preferences;
   var renderSlot = typeof props.renderSlot === 'function' ? props.renderSlot : undefined;
   var snapshot = useSyncExternalStore(notes.subscribe, notes.getSnapshot, notes.getSnapshot);
   var limits = notes.limits;
@@ -3557,9 +3989,6 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   var rowDragState = React.useState<string | null>(null);
   var draggingId = rowDragState[0];
   var setDraggingId = rowDragState[1];
-  var groupState = React.useState(false);
-  var groupByLabels = groupState[0];
-  var setGroupByLabels = groupState[1];
   var activeLabelsState = React.useState<string[]>([]);
   var activeLabels = activeLabelsState[0];
   var setActiveLabels = activeLabelsState[1];
@@ -3647,8 +4076,14 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
         return text.includes(normalizedQuery) || (strippedQuery !== '' && text.includes(strippedQuery));
       });
     }
-    return sortNotes(list);
-  }, [listNotes, normalizedQuery, activeLabels, imageLabel]);
+    return sortNotes(list, {
+      sortOrder: preferences.sortOrder,
+      pinFavorites: preferences.pinFavorites,
+      titleOf: function (note) {
+        return noteTitleText(t, note);
+      }
+    });
+  }, [listNotes, normalizedQuery, activeLabels, imageLabel, preferences.sortOrder, preferences.pinFavorites, t]);
 
   var allLabels = React.useMemo(function () {
     if (listNotes === null) return [];
@@ -3659,6 +4094,9 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     });
   }, [listNotes]);
 
+  // Grouping only applies while at least one label exists, but the saved
+  // preference survives a label-free library so it returns with the labels.
+  var groupByLabels = preferences.groupByLabel && allLabels.length > 0;
   var labelGroups = React.useMemo(function () {
     if (!groupByLabels || visibleNotes.length === 0) return null;
     return groupNotesByLabel(visibleNotes).sort(function (left, right) {
@@ -3999,11 +4437,9 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     if (kept.length !== activeLabels.length) setActiveLabels(kept);
   }, [listNotes, allLabels, activeLabels, setActiveLabels]);
 
-  // The group toggle is disabled once no labels exist; leaving grouping on
-  // would strand the list in a grouped view that cannot be switched off.
   React.useEffect(function () {
-    if (listNotes !== null && groupByLabels && allLabels.length === 0) setGroupByLabels(false);
-  }, [listNotes, groupByLabels, allLabels]);
+    if (!preferences.enableDragToChat) setDraggingId(null);
+  }, [preferences.enableDragToChat, setDraggingId]);
 
   React.useEffect(function () {
     if (!dragActive) return undefined;
@@ -4025,6 +4461,15 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     dropHandlerRef.current = function (event) {
       var plan = planMemoDrop(event);
       if (plan.kind !== 'insert') return;
+      // A drag can outlive the switch that started it (for example when the
+      // setting is turned off in another tab mid-drag). Never accept it once
+      // dragging memos into chat is disabled, and stop the browser from
+      // falling back to the plain-text payload.
+      if (!preferences.enableDragToChat) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       var inputActions = props.inputActions;
       // Without composer actions (the pre-Session drawer) leave the drop to
       // the browser: the same drag also carries text/plain.
@@ -4042,6 +4487,9 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     };
   });
 
+  var enableDragToChatRef = React.useRef(preferences.enableDragToChat);
+  enableDragToChatRef.current = preferences.enableDragToChat;
+
   React.useEffect(function () {
     var clearHighlight = function () {
       var element = composerHighlightRef.current;
@@ -4051,6 +4499,10 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
       }
     };
     var handleDragOver = function (event: DragEvent): void {
+      if (!enableDragToChatRef.current) {
+        clearHighlight();
+        return;
+      }
       if (!memoDragTypesInclude(event.dataTransfer)) return;
       var editor = composerEditorFor(event.target);
       if (editor === null) {
@@ -4106,7 +4558,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   function copyNote(note: Note): void {
     if (note.body.trim() === '' && note.title.trim() === '' && noteImageCount(note) === 0) return;
     var id = note.id;
-    copyNoteContent(note, notes.getSnapshot().images).then(function (ok) {
+    copyNoteContent(note, notes.getSnapshot().images, preferences.includeTitleOnCopy).then(function (ok) {
       reportCopy(id, ok);
     });
   }
@@ -4114,7 +4566,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
   function copyEditing(): void {
     if (editing === undefined) return;
     if (editing.body.trim() === '' && editing.title.trim() === '' && noteImageCount(editing) === 0) return;
-    copyNoteContent(editing, snapshot.images).then(function (ok) {
+    copyNoteContent(editing, snapshot.images, preferences.includeTitleOnCopy).then(function (ok) {
       if (ok) {
         setEditorCopied(true);
         setAnnounce(t('copied'));
@@ -4900,7 +5352,17 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     var elements = new Map<Note, React.ReactElement>();
     for (var note of visibleNotes) elements.set(note, noteRow(note));
     return elements;
-  }, [visibleNotes, copiedId, draggingId, notes, t, Math.floor(now / 60000)]);
+  }, [
+    visibleNotes,
+    copiedId,
+    draggingId,
+    notes,
+    t,
+    preferences.showPreviews,
+    preferences.enableDragToChat,
+    preferences.includeTitleOnCopy,
+    Math.floor(now / 60000)
+  ]);
 
   var notices = [];
   if (snapshot.saveFailed) {
@@ -4977,6 +5439,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
         ref: titleInputRef,
         value: editing.title,
         maxLength: limits.maxTitle,
+        spellCheck: preferences.spellCheck,
         placeholder: t('editor.titlePlaceholder'),
         'aria-label': t('editor.titlePlaceholder'),
         autoFocus: true,
@@ -5033,7 +5496,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
           role: 'textbox',
           'aria-multiline': 'true',
           'aria-label': t('editor.bodyPlaceholder'),
-          spellCheck: true,
+          spellCheck: preferences.spellCheck,
           'data-dragging': dragActive ? 'true' : 'false',
           suppressContentEditableWarning: true,
           onInput: syncEditor,
@@ -5088,7 +5551,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     var favorite = note.favorite === true;
     var labels = noteLabels(note);
     var dragText = memoDragText(note);
-    var draggable = dragText !== '';
+    var draggable = dragText !== '' && preferences.enableDragToChat;
     return h('li', {
       className: 'dsm-row',
       key: note.id,
@@ -5155,7 +5618,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
             ? h('span', { className: 'dsm-label-more' }, '+' + String(labels.length - 3))
             : null
         ),
-        snippet === '' ? null : h('span', { className: 'dsm-row-snippet' }, snippet)
+        preferences.showPreviews && snippet !== '' ? h('span', { className: 'dsm-row-snippet' }, snippet) : null
       ),
       h('button', {
         type: 'button',
@@ -5313,7 +5776,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
           title: groupByLabels ? t('labels.ungroup') : t('labels.group'),
           'aria-label': groupByLabels ? t('labels.ungroup') : t('labels.group'),
           onClick: function () {
-            setGroupByLabels(!groupByLabels);
+            preferencesStore.set('groupByLabel', !groupByLabels);
           }
         }, h(IconGroup, { size: 16 })),
         h('button', {
@@ -5371,7 +5834,7 @@ function NotesBody(props: NotesBodyProps): React.ReactElement | null {
     h('div', { className: 'dsm-list-scroll' }, listContent),
     h('div', { className: 'dsm-foot' },
       h('span', null, countLabel),
-      visibleNotes.length === 0 || props.inputActions === undefined
+      visibleNotes.length === 0 || props.inputActions === undefined || !preferences.enableDragToChat
         ? null
         : h('span', { className: 'dsm-foot-hint', title: t('drag.hint') }, t('drag.hint')),
       atLimit ? h('span', { title: t('limit.hint', { max: limits.maxNotes }) }, t('limit.reached', { max: limits.maxNotes })) : null
@@ -5428,9 +5891,21 @@ function NotesToggleButton(props: NotesToggleProps): React.ReactElement | null {
  */
 function NotesChatMemo(props: NotesChatMemoProps): React.ReactElement | null {
   var visibility = useButtonVisibility(props.buttonVisibility);
+  var preferences = useNotesPreferences(props.preferences).preferences;
   if (!visibility.buttons.saveChat) return null;
   if (typeof props.useChat !== 'function') return null;
-  return h(NotesChatMemoButton, props);
+  if (preferences.chatSaveAction === 'ask') {
+    return h(NotesChatMemoButton, {
+      ...props,
+      openAfterSave: preferences.openAfterSave
+    });
+  }
+  return h(NotesChatMemoDirectButton, {
+    ...props,
+    key: preferences.chatSaveAction,
+    mode: preferences.chatSaveAction,
+    openAfterSave: preferences.openAfterSave
+  });
 }
 
 function chatVisibleNodes(chat: ChatSnapshotLike | null | undefined): ChatNodeLike[] {
@@ -5444,6 +5919,12 @@ function chatVisibleNodes(chat: ChatSnapshotLike | null | undefined): ChatNodeLi
     if (node !== null && node !== undefined) list.push(node);
   }
   return list;
+}
+
+interface ChatMemoSaveTarget {
+  notes: NotesStore;
+  openRequest: OpenRequestStore;
+  reveal?: () => void;
 }
 
 interface ChatMemoMenuProps {
@@ -5496,20 +5977,77 @@ function ChatMemoMenu(props: ChatMemoMenuProps): React.ReactElement {
     }, h('span', null, t('chat.menu.prompts')), h('span', { className: 'dsm-chat-memo-note' }, t('chat.menu.promptsNote'))));
 }
 
-function saveChatDraft(props: NotesPromptMemoProps, draft: ChatMemoDraft): string {
+function saveChatDraft(props: ChatMemoSaveTarget, draft: ChatMemoDraft, openAfterSave: boolean): string {
   var notes = props.notes;
   var note = notes.create(draft);
   if (note === undefined) return 'limit';
   notes.flush();
-  // Even on a quota error, reveal the in-memory draft so it can be copied.
-  props.openRequest.set(note.id);
-  props.reveal?.();
+  if (openAfterSave) {
+    // Even on a quota error, reveal the in-memory draft so it can be copied.
+    props.openRequest.set(note.id);
+    props.reveal?.();
+  }
   return notes.getSnapshot().saveFailed ? 'unsaved' : 'saved';
 }
 
-function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | null {
+/** Shared transient "saved" / failure feedback for the three memo-save entry points. */
+function useSaveFeedback(): [string, (next: string) => void] {
+  var state = React.useState({ feedback: '', nonce: 0 });
+  var current = state[0];
+  var setState = state[1];
+  React.useEffect(function () {
+    var feedback = current.feedback;
+    if (feedback === '') return undefined;
+    var nonce = current.nonce;
+    var timer = setTimeout(function () {
+      setState(function (previous) {
+        return previous.nonce === nonce ? { feedback: '', nonce: previous.nonce } : previous;
+      });
+    }, feedback === 'saved' ? COPY_FEEDBACK_MS : COPY_FAILED_MS);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [current]);
+  function setFeedback(next: string): void {
+    setState(function (previous) {
+      if (next === '' && previous.feedback === '') return previous;
+      // A fresh object restarts the timer even for the same label, so a
+      // second save never inherits the first save's remaining time.
+      return { feedback: next, nonce: previous.nonce + 1 };
+    });
+  }
+  return [current.feedback, setFeedback];
+}
+
+/** Translate a chat-save result into button state and its visible label. */
+function chatMemoFeedbackView(t: Translator, feedback: string, idleLabel: string): { saved: boolean; failed: boolean; label: string } {
+  var saved = feedback === 'saved';
+  return {
+    saved: saved,
+    failed: feedback !== '' && !saved,
+    label: feedback === 'unsaved' ? t('storage.failed')
+      : saved ? t('chat.saved')
+      : feedback === 'limit'
+        ? t('chat.limit')
+        : feedback === 'empty-prompts'
+          ? t('chat.emptyPrompts')
+          : feedback === 'empty'
+            ? t('chat.empty')
+            : idleLabel
+  };
+}
+
+interface ChatMemoButtonProps extends NotesChatMemoProps {
+  openAfterSave: boolean;
+}
+
+interface ChatMemoDirectButtonProps extends ChatMemoButtonProps {
+  mode: ChatMemoMode;
+}
+
+function NotesChatMemoButton(props: ChatMemoButtonProps): React.ReactElement | null {
   var t = translateFor(props);
-  var feedbackState = React.useState('');
+  var feedbackState = useSaveFeedback();
   var feedback = feedbackState[0];
   var setFeedback = feedbackState[1];
   var menuState = React.useState(false);
@@ -5520,16 +6058,6 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
   var setAnchor = anchorState[1];
   var rootRef = React.useRef<HTMLDivElement | null>(null);
   var buttonRef = React.useRef<HTMLButtonElement | null>(null);
-
-  React.useEffect(function () {
-    if (feedback === '') return undefined;
-    var timer = setTimeout(function () {
-      setFeedback('');
-    }, feedback === 'saved' ? COPY_FEEDBACK_MS : COPY_FAILED_MS);
-    return function () {
-      clearTimeout(timer);
-    };
-  }, [feedback]);
 
   // The header clips its own children, so the menu is fixed-positioned under
   // the button and dismissed like a native menu: outside press, Escape, or
@@ -5577,20 +6105,13 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
       setFeedback(mode === 'prompts' ? 'empty-prompts' : 'empty');
       return;
     }
-    setFeedback(saveChatDraft(props, draft));
+    setFeedback(saveChatDraft(props, draft, props.openAfterSave));
   }
 
-  var saved = feedback === 'saved';
-  var failed = feedback !== '' && !saved;
-  var label = feedback === 'unsaved' ? t('storage.failed')
-    : saved ? t('chat.saved')
-    : feedback === 'limit'
-      ? t('chat.limit')
-      : feedback === 'empty-prompts'
-        ? t('chat.emptyPrompts')
-        : feedback === 'empty'
-          ? t('chat.empty')
-          : t('chat.create');
+  var view = chatMemoFeedbackView(t, feedback, t('chat.create'));
+  var saved = view.saved;
+  var failed = view.failed;
+  var label = view.label;
   return h('div', { className: 'dsm-chat-memo', ref: rootRef },
     h('button', {
       type: 'button',
@@ -5620,6 +6141,53 @@ function NotesChatMemoButton(props: NotesChatMemoProps): React.ReactElement | nu
 }
 
 /**
+ * Header button for a fixed save scope. It subscribes to the chat only while
+ * this direct mode is mounted, so the default menu path stays lazy.
+ */
+function NotesChatMemoDirectButton(props: ChatMemoDirectButtonProps): React.ReactElement | null {
+  var t = translateFor(props);
+  var useChat = props.useChat as NonNullable<NotesChatMemoProps['useChat']>;
+  var chat = useChat(function (snapshot) {
+    return snapshot;
+  });
+  var feedbackState = useSaveFeedback();
+  var feedback = feedbackState[0];
+  var setFeedback = feedbackState[1];
+
+  function save(): void {
+    var labels: ChatMemoLabels = {
+      you: t('chat.you'),
+      assistant: t('chat.assistant'),
+      fallbackTitle: t('chat.fallbackTitle')
+    };
+    var draft = chatMemoDraft(chatVisibleNodes(chat), labels, props.mode);
+    if (draft === null) {
+      setFeedback(props.mode === 'prompts' ? 'empty-prompts' : 'empty');
+      return;
+    }
+    setFeedback(saveChatDraft(props, draft, props.openAfterSave));
+  }
+
+  var idleLabel = t(props.mode === 'prompts' ? 'chat.direct.prompts' : 'chat.direct.chat');
+  var view = chatMemoFeedbackView(t, feedback, idleLabel);
+  var saved = view.saved;
+  var failed = view.failed;
+  var label = view.label;
+  return h('div', { className: 'dsm-chat-memo' },
+    h('button', {
+      type: 'button',
+      className: 'dsm-toggle',
+      'data-side-memo-chat-memo': 'true',
+      'data-mode': props.mode,
+      'data-state': saved ? 'saved' : failed ? 'failed' : 'idle',
+      title: label,
+      'aria-label': saved || failed ? label : idleLabel,
+      onClick: save
+    }, saved ? h(IconCheck, { size: 16 }) : h(IconChatMemo, { size: 16 })),
+    h('span', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, feedback === '' ? '' : label));
+}
+
+/**
  * Quick "save this prompt as a memo" affordance.
  *
  * DSH renders a user message's action row itself and exposes no slot for it,
@@ -5637,6 +6205,10 @@ function NotesPromptMemo(props: NotesPromptMemoProps): React.ReactElement | null
 
 function NotesPromptMemoButton(props: NotesPromptMemoProps): React.ReactElement | null {
   var t = translateFor(props);
+  var openAfterSave = useNotesPreferences(props.preferences).preferences.openAfterSave;
+  var feedbackState = useSaveFeedback();
+  var feedback = feedbackState[0];
+  var setFeedback = feedbackState[1];
   var labels: ChatMemoLabels = {
     you: t('chat.you'),
     assistant: t('chat.assistant'),
@@ -5647,9 +6219,6 @@ function NotesPromptMemoButton(props: NotesPromptMemoProps): React.ReactElement 
   var setTarget = targetState[1];
   var targetRef = React.useRef(target);
   targetRef.current = target;
-  var feedbackState = React.useState('');
-  var feedback = feedbackState[0];
-  var setFeedback = feedbackState[1];
   var feedbackRef = React.useRef(feedback);
   feedbackRef.current = feedback;
   var hideTimer = React.useRef<number | null>(null);
@@ -5673,16 +6242,6 @@ function NotesPromptMemoButton(props: NotesPromptMemoProps): React.ReactElement 
       setTarget(null);
     }, 140);
   }
-
-  React.useEffect(function () {
-    if (feedback === '') return undefined;
-    var timer = setTimeout(function () {
-      setFeedback('');
-    }, feedback === 'saved' ? COPY_FEEDBACK_MS : COPY_FAILED_MS);
-    return function () {
-      clearTimeout(timer);
-    };
-  }, [feedback]);
 
   React.useEffect(function () {
     if (typeof document === 'undefined') return undefined;
@@ -5777,7 +6336,7 @@ function NotesPromptMemoButton(props: NotesPromptMemoProps): React.ReactElement 
     if (target === null) return;
     var draft = promptMemoDraft(target.text, labels);
     if (draft === null) return;
-    setFeedback(saveChatDraft(props, draft));
+    setFeedback(saveChatDraft(props, draft, openAfterSave));
   }
 
   var saved = feedback === 'saved';
@@ -5951,7 +6510,7 @@ function NotesDrawer(props: NotesDrawerProps): React.ReactElement | null {
         }, h(IconX, { size: 16 }))
       ),
       h('div', { className: 'dsm-drawer-body' },
-        h(NotesBody, { t: t, notes: props.notes, drawer: drawer, openRequest: props.openRequest })
+        h(NotesBody, { t: t, notes: props.notes, drawer: drawer, openRequest: props.openRequest, preferences: props.preferences })
       )
     )
   );
@@ -5968,71 +6527,342 @@ interface SettingsButtonRow {
   Icon: (props: IconProps) => React.ReactElement;
 }
 
+type SettingsToggleKey =
+  | 'openAfterSave'
+  | 'pinFavorites'
+  | 'showPreviews'
+  | 'groupByLabel'
+  | 'spellCheck'
+  | 'includeTitleOnCopy'
+  | 'enableDragToChat';
+
+interface SettingsSwitchOptions {
+  setting: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onToggle: () => void;
+  stateText?: string;
+  Icon?: (props: IconProps) => React.ReactElement;
+}
+
+interface SettingsChoice {
+  value: string;
+  labelKey: string;
+}
+
+interface SettingsSelectOptions {
+  setting: string;
+  label: string;
+  hint: string;
+  value: string;
+  choices: SettingsChoice[];
+  onChange: (value: string) => void;
+}
+
 var SETTINGS_BUTTON_ROWS: SettingsButtonRow[] = [
   { key: 'panel', labelKey: 'settings.panel.label', hintKey: 'settings.panel.hint', Icon: IconNote },
   { key: 'saveChat', labelKey: 'settings.chat.label', hintKey: 'settings.chat.hint', Icon: IconChatMemo },
   { key: 'savePrompt', labelKey: 'settings.prompt.label', hintKey: 'settings.prompt.hint', Icon: IconPromptMemo }
 ];
 
+var SETTINGS_SORT_CHOICES: SettingsChoice[] = [
+  { value: 'updated', labelKey: 'settings.sort.updated' },
+  { value: 'created', labelKey: 'settings.sort.created' },
+  { value: 'title', labelKey: 'settings.sort.title' }
+];
+
+var SETTINGS_CHAT_SAVE_CHOICES: SettingsChoice[] = [
+  { value: 'ask', labelKey: 'settings.chatSaveAction.ask' },
+  { value: 'chat', labelKey: 'settings.chatSaveAction.chat' },
+  { value: 'prompts', labelKey: 'settings.chatSaveAction.prompts' }
+];
+
+/** A full-row ARIA switch shared by shortcut and behavior settings. */
+function settingsSwitchRow(options: SettingsSwitchOptions): React.ReactElement {
+  var icon = options.Icon === undefined
+    ? null
+    : h('span', { className: 'dsm-settings-row-icon', 'aria-hidden': 'true' }, h(options.Icon, { size: 16 }));
+  return h('button', {
+    key: options.setting,
+    type: 'button',
+    role: 'switch',
+    className: 'dsm-settings-row',
+    'aria-checked': options.checked,
+    'aria-label': options.label,
+    'aria-describedby': 'dsm-setting-hint-' + options.setting,
+    'data-side-memo-setting': options.setting,
+    onClick: options.onToggle
+  },
+    icon,
+    h('span', { className: 'dsm-settings-row-copy' },
+      h('span', { className: 'dsm-settings-row-label' }, options.label),
+      h('span', { className: 'dsm-settings-row-hint', id: 'dsm-setting-hint-' + options.setting }, options.hint)
+    ),
+    h('span', { className: 'dsm-settings-control', 'aria-hidden': 'true' },
+      options.stateText === undefined ? null : h('span', { className: 'dsm-settings-state' }, options.stateText),
+      h('span', { className: 'dsm-settings-switch' }, h('span', { className: 'dsm-settings-thumb' }))
+    )
+  );
+}
+
+/** A labelled native select row for preferences with a small fixed vocabulary. */
+function settingsSelectRow(t: Translator, options: SettingsSelectOptions): React.ReactElement {
+  var controlId = 'dsm-setting-' + options.setting;
+  var hintId = 'dsm-setting-hint-' + options.setting;
+  return h('div', {
+    key: options.setting,
+    className: 'dsm-settings-entry',
+    'data-side-memo-setting': options.setting
+  },
+    h('span', { className: 'dsm-settings-row-copy' },
+      h('label', { className: 'dsm-settings-row-label', htmlFor: controlId }, options.label),
+      h('span', { className: 'dsm-settings-row-hint', id: hintId }, options.hint)
+    ),
+    h('select', {
+      id: controlId,
+      className: 'dsm-settings-select',
+      value: options.value,
+      'aria-describedby': hintId,
+      'data-side-memo-control': options.setting,
+      onChange: function (event: React.ChangeEvent<HTMLSelectElement>) {
+        options.onChange(event.currentTarget.value);
+      }
+    }, options.choices.map(function (choice) {
+      return h('option', { key: choice.value, value: choice.value }, t(choice.labelKey));
+    }))
+  );
+}
+
 /**
- * The Side Memo page registered in DSH Settings. Every row is a full-width
- * ARIA switch, so the whole row is clickable and keyboard-operable. The store
- * is shared with the launcher wrappers, making each change take effect at once.
+ * The Side Memo page registered in DSH Settings. Shortcut and behavior
+ * switches are full-row buttons; multi-choice preferences use labelled native
+ * selects. Both stores are shared with the live surfaces, so every change
+ * applies at once without a Save button or restart.
  */
 function NotesSettings(props: NotesSettingsProps): React.ReactElement {
   var t = translateFor(props);
   var store = props.buttonVisibility;
+  var preferenceStore = props.preferences;
   var visibility = useButtonVisibility(store);
+  var preferenceSnapshot = useNotesPreferences(preferenceStore);
+  var preferences = preferenceSnapshot.preferences;
+  var resetArmedState = React.useState(false);
+  var resetArmed = resetArmedState[0];
+  var setResetArmed = resetArmedState[1];
+  var resetDoneState = React.useState(false);
+  var resetDone = resetDoneState[0];
+  var setResetDone = resetDoneState[1];
+
+  React.useEffect(function () {
+    if (!resetArmed) return undefined;
+    var timer = setTimeout(function () {
+      setResetArmed(false);
+    }, DELETE_ARM_MS);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [resetArmed, setResetArmed]);
+
+  React.useEffect(function () {
+    if (!resetDone) return undefined;
+    var timer = setTimeout(function () {
+      setResetDone(false);
+    }, COPY_FEEDBACK_MS);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [resetDone, setResetDone]);
+
+  function beginChange(): void {
+    setResetArmed(false);
+    setResetDone(false);
+  }
+
+  function togglePreference(key: SettingsToggleKey): void {
+    beginChange();
+    preferenceStore.set(key, !preferences[key]);
+  }
+
+  function requestReset(): void {
+    if (!resetArmed) {
+      setResetDone(false);
+      setResetArmed(true);
+      return;
+    }
+    store.reset();
+    preferenceStore.reset();
+    setResetArmed(false);
+    setResetDone(true);
+  }
+
   var shown = 0;
   for (var index = 0; index < BUTTON_KEYS.length; index += 1) {
     if (visibility.buttons[BUTTON_KEYS[index]] !== false) shown += 1;
   }
-  var rows = SETTINGS_BUTTON_ROWS.map(function (row) {
+  var shortcutRows = SETTINGS_BUTTON_ROWS.map(function (row) {
     var visible = visibility.buttons[row.key] !== false;
     var label = t(row.labelKey);
-    return h('button', {
-      key: row.key,
-      type: 'button',
-      role: 'switch',
-      className: 'dsm-settings-row',
-      'aria-checked': visible,
-      'aria-label': label,
-      'aria-describedby': 'dsm-setting-hint-' + row.key,
-      'data-side-memo-setting': row.key,
-      onClick: function () {
+    return settingsSwitchRow({
+      setting: row.key,
+      label: label,
+      hint: t(row.hintKey),
+      checked: visible,
+      stateText: t(visible ? 'settings.shown' : 'settings.hidden'),
+      Icon: row.Icon,
+      onToggle: function () {
+        beginChange();
         store.toggle(row.key);
       }
-    },
-      h('span', { className: 'dsm-settings-row-icon', 'aria-hidden': 'true' }, h(row.Icon, { size: 16 })),
-      h('span', { className: 'dsm-settings-row-copy' },
-        h('span', { className: 'dsm-settings-row-label' }, label),
-        h('span', { className: 'dsm-settings-row-hint', id: 'dsm-setting-hint-' + row.key }, t(row.hintKey))
-      ),
-      h('span', { className: 'dsm-settings-control', 'aria-hidden': 'true' },
-        h('span', { className: 'dsm-settings-state' }, t(visible ? 'settings.shown' : 'settings.hidden')),
-        h('span', { className: 'dsm-settings-switch' }, h('span', { className: 'dsm-settings-thumb' }))
-      )
-    );
+    });
   });
-  return h('div', { className: 'dsm-settings', 'data-side-memo-settings': 'true' },
-    h('div', { className: 'dsm-settings-card' },
-      h('div', { className: 'dsm-settings-head' },
-        h('span', { className: 'dsm-settings-mark', 'aria-hidden': 'true' }, h(IconNote, { size: 18 })),
-        h('div', { className: 'dsm-settings-copy' },
-          h('h2', { className: 'dsm-settings-title' }, t('settings.heading')),
-          h('div', { className: 'dsm-settings-description' }, t('settings.description'))
-        ),
-        h('span', { className: 'dsm-settings-count', 'aria-live': 'polite' },
-          t('settings.count', { shown: shown, total: BUTTON_KEYS.length }))
+
+  var savingRows = [
+    settingsSwitchRow({
+      setting: 'openAfterSave',
+      label: t('settings.openAfterSave.label'),
+      hint: t('settings.openAfterSave.hint'),
+      checked: preferences.openAfterSave,
+      Icon: IconNote,
+      onToggle: function () {
+        togglePreference('openAfterSave');
+      }
+    }),
+    settingsSelectRow(t, {
+      setting: 'chatSaveAction',
+      label: t('settings.chatSaveAction.label'),
+      hint: t('settings.chatSaveAction.hint'),
+      value: preferences.chatSaveAction,
+      choices: SETTINGS_CHAT_SAVE_CHOICES,
+      onChange: function (value) {
+        beginChange();
+        preferenceStore.set('chatSaveAction', value as ChatSaveAction);
+      }
+    })
+  ];
+
+  var listRows = [
+    settingsSelectRow(t, {
+      setting: 'sortOrder',
+      label: t('settings.sort.label'),
+      hint: t('settings.sort.hint'),
+      value: preferences.sortOrder,
+      choices: SETTINGS_SORT_CHOICES,
+      onChange: function (value) {
+        beginChange();
+        preferenceStore.set('sortOrder', value as MemoSortOrder);
+      }
+    }),
+    settingsSwitchRow({
+      setting: 'pinFavorites',
+      label: t('settings.pinFavorites.label'),
+      hint: t('settings.pinFavorites.hint'),
+      checked: preferences.pinFavorites,
+      Icon: IconStar,
+      onToggle: function () {
+        togglePreference('pinFavorites');
+      }
+    }),
+    settingsSwitchRow({
+      setting: 'showPreviews',
+      label: t('settings.showPreviews.label'),
+      hint: t('settings.showPreviews.hint'),
+      checked: preferences.showPreviews,
+      Icon: IconNote,
+      onToggle: function () {
+        togglePreference('showPreviews');
+      }
+    }),
+    settingsSwitchRow({
+      setting: 'groupByLabel',
+      label: t('settings.groupByLabel.label'),
+      hint: t('settings.groupByLabel.hint'),
+      checked: preferences.groupByLabel,
+      Icon: IconGroup,
+      onToggle: function () {
+        togglePreference('groupByLabel');
+      }
+    })
+  ];
+
+  var writingRows = [
+    settingsSwitchRow({
+      setting: 'spellCheck',
+      label: t('settings.spellCheck.label'),
+      hint: t('settings.spellCheck.hint'),
+      checked: preferences.spellCheck,
+      Icon: IconCheck,
+      onToggle: function () {
+        togglePreference('spellCheck');
+      }
+    }),
+    settingsSwitchRow({
+      setting: 'includeTitleOnCopy',
+      label: t('settings.includeTitleOnCopy.label'),
+      hint: t('settings.includeTitleOnCopy.hint'),
+      checked: preferences.includeTitleOnCopy,
+      Icon: IconCopy,
+      onToggle: function () {
+        togglePreference('includeTitleOnCopy');
+      }
+    }),
+    settingsSwitchRow({
+      setting: 'enableDragToChat',
+      label: t('settings.enableDragToChat.label'),
+      hint: t('settings.enableDragToChat.hint'),
+      checked: preferences.enableDragToChat,
+      Icon: IconChatMemo,
+      onToggle: function () {
+        togglePreference('enableDragToChat');
+      }
+    })
+  ];
+
+  function section(id: string, titleKey: string, rows: React.ReactElement[], aside?: React.ReactElement | null): React.ReactElement {
+    return h('section', { className: 'dsm-settings-card', 'aria-labelledby': 'dsm-settings-heading-' + id },
+      h('div', { className: 'dsm-settings-section-head' },
+        h('h3', { className: 'dsm-settings-section-title', id: 'dsm-settings-heading-' + id }, t(titleKey)),
+        aside === undefined ? null : aside
       ),
-      h('div', { className: 'dsm-settings-list', role: 'group', 'aria-label': t('settings.listLabel') }, rows)
+      h('div', { className: 'dsm-settings-list' }, rows)
+    );
+  }
+
+  var saveFailed = visibility.saveFailed || preferenceSnapshot.saveFailed;
+  return h('div', { className: 'dsm-settings', 'data-side-memo-settings': 'true' },
+    h('div', { className: 'dsm-settings-head' },
+      h('span', { className: 'dsm-settings-mark', 'aria-hidden': 'true' }, h(IconNote, { size: 18 })),
+      h('div', { className: 'dsm-settings-copy' },
+        h('h2', { className: 'dsm-settings-title' }, t('settings.title')),
+        h('div', { className: 'dsm-settings-description' }, t('settings.description'))
+      )
     ),
-    visibility.saveFailed
+    saveFailed
       ? h('div', { className: 'dsm-settings-warning', role: 'alert' },
           h('span', { className: 'dsm-settings-warning-icon', 'aria-hidden': 'true' }, h(IconAlert, { size: 15 })),
           h('span', null, t('settings.saveFailed')))
       : null,
-    h('div', { className: 'dsm-settings-foot' }, t('settings.footnote'))
+    h('div', { role: 'group', 'aria-label': t('settings.listLabel') },
+      section('shortcuts', 'settings.heading', shortcutRows,
+        h('span', { className: 'dsm-settings-count', 'aria-live': 'polite' },
+          t('settings.count', { shown: shown, total: BUTTON_KEYS.length })))
+    ),
+    section('saving', 'settings.saving.heading', savingRows),
+    section('list', 'settings.list.heading', listRows),
+    section('writing', 'settings.writing.heading', writingRows),
+    h('div', { className: 'dsm-settings-reset' },
+      h('div', { className: 'dsm-settings-reset-copy', id: 'dsm-setting-reset-hint' }, t('settings.reset.hint')),
+      h('div', { className: 'dsm-settings-reset-action' },
+        h('button', {
+          type: 'button',
+          className: resetArmed ? 'dsm-btn dsm-settings-reset-btn dsm-danger-armed' : 'dsm-btn dsm-settings-reset-btn',
+          'data-side-memo-setting': 'reset',
+          'aria-describedby': 'dsm-setting-reset-hint',
+          onClick: requestReset
+        }, t(resetArmed ? 'settings.reset.confirm' : 'settings.reset')),
+        resetDone ? h('span', { className: 'dsm-settings-reset-notice', role: 'status' }, t('settings.reset.done')) : null
+      )
+    )
   );
 }
 
@@ -6062,6 +6892,7 @@ function apply(ctx: DshClientContext): void {
   var drawer = createDrawerStore();
   var openRequest = createOpenRequestStore();
   var buttonVisibility = createButtonVisibilityStore();
+  var preferences = createNotesPreferencesStore();
   var mountedBinding = createMountedBinding(function () {
     return ctx.sidebarRight;
   });
@@ -6082,6 +6913,13 @@ function apply(ctx: DshClientContext): void {
   ctx.effect(injectStyles, 'side-memo: styles');
 
   ctx.effect(function () {
+    return function () {
+      buttonVisibility.dispose();
+      preferences.dispose();
+    };
+  }, 'side-memo: preference sync');
+
+  ctx.effect(function () {
     return ctx.slots.inject('settings.section', function () {
       return ctx.slots.register({
         name: 'settings.section',
@@ -6092,7 +6930,7 @@ function apply(ctx: DshClientContext): void {
         },
         locale: NS,
         inject: function () {
-          return { buttonVisibility: buttonVisibility };
+          return { buttonVisibility: buttonVisibility, preferences: preferences };
         }
       }, NotesSettings);
     });
@@ -6234,7 +7072,7 @@ function apply(ctx: DshClientContext): void {
         order: 31,
         locale: NS,
         inject: function () {
-          return { reveal: revealNotes, notes: notes, openRequest: openRequest, buttonVisibility: buttonVisibility };
+          return { reveal: revealNotes, notes: notes, openRequest: openRequest, buttonVisibility: buttonVisibility, preferences: preferences };
         }
       }, NotesChatMemo);
     });
@@ -6251,7 +7089,7 @@ function apply(ctx: DshClientContext): void {
         order: 45,
         locale: NS,
         inject: function () {
-          return { notes: notes, openRequest: openRequest, reveal: revealNotes, buttonVisibility: buttonVisibility };
+          return { notes: notes, openRequest: openRequest, reveal: revealNotes, buttonVisibility: buttonVisibility, preferences: preferences };
         }
       }, NotesPromptMemo);
     });
@@ -6287,7 +7125,7 @@ function apply(ctx: DshClientContext): void {
         order: 40,
         locale: NS,
         inject: function () {
-          return { notes: notes, drawer: drawer, openRequest: openRequest };
+          return { notes: notes, drawer: drawer, openRequest: openRequest, preferences: preferences };
         }
       }, NotesDrawer);
     });
@@ -6327,7 +7165,7 @@ function apply(ctx: DshClientContext): void {
         locale: NS,
         // Slot inject is a factory called as inject(bindingKey, actions).
         inject: function () {
-          return { notes: notes, openRequest: openRequest };
+          return { notes: notes, openRequest: openRequest, preferences: preferences };
         },
         children: {
           'sidebar.right.tab.notes.actions': {
@@ -6399,6 +7237,7 @@ if (typeof window !== 'undefined' && window.__dsmTestHooks === true) {
       MEMO_DRAG_MIME: MEMO_DRAG_MIME,
       MEMO_DRAG_VERSION: MEMO_DRAG_VERSION,
       STORAGE_KEY: STORAGE_KEY,
+      PREFERENCES_STORAGE_KEY: PREFERENCES_STORAGE_KEY,
       KIND: KIND
     },
     normalizeLabel: normalizeLabel,
@@ -6416,6 +7255,7 @@ if (typeof window !== 'undefined' && window.__dsmTestHooks === true) {
     contentText: contentText,
     noteImageIds: noteImageIds,
     normalizeImageRecord: normalizeImageRecord,
+    noteCopyText: noteCopyText,
     sortNotes: sortNotes,
     placeContextMenu: placeContextMenu,
     ageLabel: ageLabel,
@@ -6441,6 +7281,7 @@ if (typeof window !== 'undefined' && window.__dsmTestHooks === true) {
     chatMemoDraft: chatMemoDraft,
     createOpenRequestStore: createOpenRequestStore,
     createButtonVisibilityStore: createButtonVisibilityStore,
+    createNotesPreferencesStore: createNotesPreferencesStore,
     promptMemoDraft: promptMemoDraft
   };
 }

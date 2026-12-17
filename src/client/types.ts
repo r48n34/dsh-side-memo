@@ -192,6 +192,43 @@ export interface ButtonVisibilityStore {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ButtonVisibilitySnapshot;
   toggle(key: ButtonKey): void;
+  reset(): void;
+  /** Detach browser listeners owned by this store generation. */
+  dispose(): void;
+}
+
+/** How the notes list is ordered. Favorites can be pinned independently. */
+export type MemoSortOrder = 'updated' | 'created' | 'title';
+
+/** What clicking the header's save-chat button does directly. */
+export type ChatSaveAction = 'ask' | 'chat' | 'prompts';
+
+/** Browser-local preferences beyond shortcut visibility. */
+export interface NotesPreferences {
+  openAfterSave: boolean;
+  chatSaveAction: ChatSaveAction;
+  sortOrder: MemoSortOrder;
+  pinFavorites: boolean;
+  showPreviews: boolean;
+  groupByLabel: boolean;
+  spellCheck: boolean;
+  includeTitleOnCopy: boolean;
+  enableDragToChat: boolean;
+}
+
+/** Immutable view of the saved general preferences. */
+export interface NotesPreferencesSnapshot {
+  preferences: NotesPreferences;
+  saveFailed: boolean;
+}
+
+export interface NotesPreferencesStore {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): NotesPreferencesSnapshot;
+  set<K extends keyof NotesPreferences>(key: K, value: NotesPreferences[K]): void;
+  reset(): void;
+  /** Detach browser listeners owned by this store generation. */
+  dispose(): void;
 }
 
 export type Translator = (key: string, params?: Record<string, unknown>) => string;

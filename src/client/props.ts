@@ -12,6 +12,7 @@ import type {
   ComposerInputActions,
   DrawerStore,
   MountedBinding,
+  NotesPreferencesStore,
   NotesStore,
   OpenRequestStore,
   Translator,
@@ -36,6 +37,7 @@ export interface IconProps {
 export interface NotesBodyProps extends BaseProps {
   notes: NotesStore;
   drawer?: DrawerStore;
+  preferences?: NotesPreferencesStore;
   inputActions?: ComposerInputActions | null;
   renderSlot?: unknown;
   /** Set when the chat-memo button asked for a particular memo to open. */
@@ -62,6 +64,7 @@ export interface NotesDrawerProps extends BaseProps {
   drawer: DrawerStore;
   notes: NotesStore;
   openRequest?: OpenRequestStore;
+  preferences?: NotesPreferencesStore;
 }
 
 /**
@@ -75,6 +78,7 @@ export interface NotesChatMemoProps extends BaseProps {
   reveal?: () => void;
   useChat?: UseChat;
   buttonVisibility?: ButtonVisibilityStore;
+  preferences?: NotesPreferencesStore;
 }
 
 /**
@@ -87,9 +91,11 @@ export interface NotesPromptMemoProps extends BaseProps {
   openRequest: OpenRequestStore;
   reveal?: () => void;
   buttonVisibility?: ButtonVisibilityStore;
+  preferences?: NotesPreferencesStore;
 }
 
 /** The Side Memo page in DSH Settings. */
 export interface NotesSettingsProps extends BaseProps {
   buttonVisibility: ButtonVisibilityStore;
+  preferences: NotesPreferencesStore;
 }

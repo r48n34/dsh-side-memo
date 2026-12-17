@@ -1,18 +1,18 @@
 # 側邊便箋（Side Memo）
 
-![側邊便箋——隨時記錄，伴你工作](assets/side-memo-banner.png)
+![側邊便箋——隨時記錄，伴你工作](../assets/side-memo-banner.png)
 
-**語言：** [English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文**
+**語言：** [English](../README.md) · [简体中文](README.zh-CN.md) · **繁體中文**
 
-![側邊便箋面板開啟時的截圖：右側邊欄中可搜尋的便箋與標籤](assets/plugin0_0_1_screenshot.jpg)
+![側邊便箋面板開啟時的截圖：右側邊欄中可搜尋的便箋與標籤](../assets/plugin0_0_1_screenshot.jpg)
 
 一個輕量、可開關的 **右側便箋面板**，為 [DeepSeek Harness](https://deepseek.com/harness) 打造。聊天時隨手記下內容——文字、內嵌圖片與標籤——一鍵複製，收藏常用便箋讓它始終置頂，還能把所有便箋整批匯入或匯出為 Excel 活頁簿。對話值得保留時，點一下就能把它存成便箋。
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../LICENSE)
 ![Version](https://img.shields.io/badge/version-1.4.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
-![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
+![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.x-4D6BFE)
 ![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Desktop-lightgrey)
 
 **分類：** 介面與體驗
@@ -43,13 +43,15 @@ dsh plugin --profile desktop add dsh-side-memo
 
 ## 設定
 
-開啟 DSH 的 **設定** 並選擇 **側邊便箋**，即可選擇要顯示哪些外掛捷徑：
+開啟 DSH 的 **設定** 並選擇 **側邊便箋**。變更會立即生效，無需重新啟動 DSH；所有選項預設保持原有行為：
 
-- **側邊便箋面板按鈕**——標題列上用來開啟與收合便箋面板的圖示，包括新工作階段畫面。
-- **儲存對話為便箋**——標題列上用來儲存整段對話或只儲存你的提問的選單。此項控制名為「Save chat as memo」的選單按鈕。
-- **儲存這則提問為便箋**——將游標移到自己的提問上時，操作列中出現的快速儲存按鈕。
+- **捷徑按鈕**——顯示或隱藏 **側邊便箋面板按鈕**（包括新工作階段畫面）、標題列的 **儲存對話為便箋** 按鈕，以及將游標移到自己提問上時出現的 **儲存這則提問為便箋** 按鈕。隱藏捷徑只會移除入口，不會刪除便箋或關閉已開啟的面板。
+- **儲存便箋**——關閉 **儲存後開啟面板** 後，儲存對話或提問仍會建立便箋並顯示成功或失敗，但不會開啟面板或切換目前便箋。**頂端儲存對話按鈕** 可選擇每次詢問（兩項選單）、直接儲存整段對話，或直接只儲存你的提問；直接儲存沿用選單的可見文字規則和操作回饋。
+- **便箋清單**——**便箋排序方式** 可選最近更新、最近建立或標題 A–Z；關閉 **收藏置頂** 後收藏便箋也依所選順序排列；關閉 **顯示便箋摘要** 可隱藏清單中的內文預覽；**依標籤分組** 與工具列的分組按鈕共用狀態並會記住。搜尋和標籤篩選仍然生效，Excel 匯出順序保持不變。
+- **撰寫與分享**——**撰寫時拼字檢查** 控制便箋標題和內文的瀏覽器拼字建議；開啟 **複製時包含標題** 後，複製文字時會在內文前加入標題和一個空行，純圖片便箋仍按圖片複製；關閉 **拖放便箋到聊天框** 後清單列不可再拖入輸入框，並會隱藏拖放提示，拖入編輯器的圖片不受影響。
+- **還原預設設定**——將本頁所有側邊便箋設定（包括捷徑按鈕和分組）還原為預設值。需要再次點擊確認，不會刪除便箋、標籤或圖片。
 
-變更會立即生效，無需重新啟動 DSH。偏好與便箋分開儲存在目前瀏覽器的 `localStorage`（鍵為 `dsh.side-memo.buttons.v1`）。隱藏按鈕只會移除對應入口，不會刪除便箋，也不會關閉已經開啟的面板。若瀏覽器禁止本機儲存，開關仍會在目前工作階段生效，設定區塊會顯示警告。
+捷徑按鈕可見性存於 `dsh.side-memo.buttons.v1`，其餘選項統一存於 `dsh.side-memo.preferences.v1`，皆與便箋資料分開。缺少、部分寫入或格式錯誤的偏好會逐項退回預設值。若瀏覽器禁止本機儲存，變更仍會在目前工作階段生效，頁面會顯示警告。偏好按瀏覽器儲存，不會跨裝置同步；同一瀏覽器中其他已開啟的側邊便箋分頁或視窗會透過瀏覽器的 `storage` 事件同步已儲存的變更和 **還原預設設定**。
 
 ## 功能
 
@@ -81,7 +83,7 @@ dsh plugin --profile desktop add dsh-side-memo
 
 ## 相容性
 
-- DeepSeek Harness **0.2.x**（在 **0.2.1-rc.3**、Desktop 設定檔下開發與測試）。
+- DeepSeek Harness **0.3.x**（以 **0.3.0-rc.2** 為基準開發與檢查；本版本要求 DSH `^0.3.0-rc.2`，不再以較舊的 0.2.x 系列為目標）。
 - Web GUI 與 Desktop（Electron/Chromium）。用戶端部分只依賴標準瀏覽器 API：`localStorage`、IndexedDB、Clipboard、File API、`Blob`/`URL`、Canvas，以及用來讀取壓縮 `.xlsx` 檔的 `DecompressionStream('deflate-raw')`。
 - 使用內建的右側邊欄外掛 API（`@deepseek-ai/dsh-client-ui-sidebar-right`）；面板是標準的右側邊欄分頁，因此需要一個工作階段來承載它。在任何工作階段出現之前，同一套便箋介面由外掛本身在框架層覆蓋層（`shell.overlay`）中繪製。在工作階段建立前與新工作階段階段，開關會透過常駐標題列的 `conversation.header.leading` 位置掛載，並依即時的標題列/面板開關幾何資訊，把自己定位在標題列最右側。
 - 使用工作階段用戶端的輸入框插入 API（`inputActions`）把拖入的便箋以單次可復原的編輯寫入聊天草稿。
@@ -92,7 +94,7 @@ dsh plugin --profile desktop add dsh-side-memo
 
 - **不存取網路**，也不使用任何外部服務。
 - **不存取 Host 資料**，不提供任何給代理程式（agent）使用的工具。Host 端只有空的 `apply()`。
-- 便箋、圖片與顯示偏好只留在目前瀏覽器（便箋存於 `localStorage` 的 `dsh.side-memo.notes.v1` 鍵，捷徑按鈕可見性存於 `dsh.side-memo.buttons.v1`，圖片資料存於 `dsh-side-memo-images` 這個 IndexedDB 資料庫）；不會加密，也不會跨裝置同步。
+- 便箋、圖片與偏好只留在目前瀏覽器（便箋存於 `localStorage` 的 `dsh.side-memo.notes.v1` 鍵，捷徑按鈕可見性存於 `dsh.side-memo.buttons.v1`，其他設定存於 `dsh.side-memo.preferences.v1`，圖片資料存於 `dsh-side-memo-images` 這個 IndexedDB 資料庫）；不會加密，也不會跨裝置同步。
 - 只有在你點擊複製時才會寫入剪貼簿。
 - Excel 檔透過瀏覽器的檔案選擇器/下載在你的電腦上讀寫——絕不會被上傳。
 
@@ -125,14 +127,14 @@ TypeScript 原始碼位於 `src/`，僅用 TypeScript 編譯器（不含打包�
 | `locale/en.json`、`locale/zh.json` | 外掛管理員的標題與說明 |
 | `icon.svg` | 外掛圖示 |
 
-可以用 DSH 外掛管理員（對此目錄呼叫 `install_bundle`）把它載入某個設定檔，或使用 [安裝](#安裝) 中的指令安裝。套件內容僅限上表所列的執行時檔案——原始碼與建置腳本不會進入發布套件，npm tarball 只是在這些執行時資源之外附帶三個 README 與 LICENSE。
+可以用 DSH 外掛管理員（對此目錄呼叫 `install_bundle`）把它載入某個設定檔，或使用 [安裝](#安裝) 中的指令安裝。原始碼、建置腳本與本地化 README 不會進入 npm 發布套件；發布套件包含上表所列的執行時檔案、根目錄的英文 `README.md`、`LICENSE`，以及 `assets/` 中的橫幅與截圖。
 
 ### 測試
 
 - 單元測試：`yarn test` 會先重新建置（`pretest`），再使用 Node.js 內建的 `node --test` 執行（需要 Node.js **>=22**）。第一次執行請先 `yarn install` 安裝建置工具鏈——開發相依套件只有 `typescript` 與 `@types/react`，發布的套件本身沒有相依套件——測試會直接呼叫編譯後的 `client.js` 中的真實輔助函式。
-- 瀏覽器端對端測試（選用，僅供開發使用，不包含在 `yarn test` 中）：參見 [`test/e2e/README.md`](test/e2e/README.md)，了解隔離設定檔下的測試環境與執行方式。
-- CI 會在每次 push 和 pull request 時執行單元測試：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+- 瀏覽器端對端測試（選用，僅供開發使用，不包含在 `yarn test` 中）：參見 [`test/e2e/README.md`](../test/e2e/README.md)，了解隔離設定檔下的測試環境與執行方式。
+- CI 會在每次 push 和 pull request 時執行單元測試：[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。
 
 ## 授權條款
 
-[MIT](LICENSE) © 2026 Reemo Studio
+[MIT](../LICENSE) © 2026 Reemo Studio

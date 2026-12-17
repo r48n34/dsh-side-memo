@@ -1,55 +1,37 @@
-# Release status — `r48n34/dsh-side-memo` v1.1.0 (released 2026-10-29; published to npm 2026-10-30)
+# Release status — `r48n34/dsh-side-memo` v1.4.0
 
-Internal checklist for the v1.1.0 release. Status below covers the prepared local release tree
-and the npm publication; remote push/tag checks are tracked as remaining steps and are not
-claimed as verified here.
+Internal checklist for the **v1.4.0** release, prepared on **2026-12-17**. This file records what was verified in the local checkout and what still has to happen on npm and GitHub; nothing below claims that v1.4.0 has already been published.
 
-## Done
+## Verified in the local release tree
 
-- [x] Version `1.1.0` set in `package.json`; the top `CHANGELOG.md` section is `1.1.0 — 2026-10-29`.
-- [x] Tag `v1.1.0` created for the release commit.
-- [x] Unit tests: `yarn test` (`node --test`, Node.js >= 22) covering labels, note/content limits, `.xlsx` round-trip, drag-to-compose, i18n key parity, and the package contract. The published package has no runtime dependencies; the checkout needs the `typescript` dev dependency to compile `src/` into the committed artifacts before the suite runs.
-- [x] CI: `.github/workflows/ci.yml` runs the unit suite and a package-content check on every push and pull request to `main`.
-- [x] Release automation: `.github/workflows/release.yml` creates the GitHub Release when a `v*` tag is pushed and runs `npm publish` only when the optional `NPM_TOKEN` repository secret is configured (otherwise the publish step is skipped with a notice and the release is still created).
-- [x] Git history rewritten to drop the committed development scaffolding (`.dsh-test/`, `.dsh-install/`) and the test-only credential it held.
-- [x] npm publish: `dsh-side-memo@1.1.0` is live on npm (`latest` = `1.1.0`, published 2026-10-30 02:21 UTC / 10:21 HKT; the registry `gitHead` is `79f6e1c`, matching this release commit).
-- [x] READMEs (English, Simplified Chinese, Traditional Chinese) now lead with the npm install command and keep the GitHub-source command as the documented fallback; the CI badge and test instructions are in place in all three.
-- [x] Listing assets present: `assets/icon-180.png` (raster icon; the list does not accept the SVG), `assets/side-memo-banner.png`, `assets/plugin0_0_1_screenshot.jpg`, and `screenshots.json`.
-- [x] Optional browser e2e harness ported to `test/e2e/` with its own README.
+- [x] Version `1.4.0` is set in `package.json`, all three README badges match, and the top `CHANGELOG.md` section is `1.4.0 — 2026-12-17`. The preferences work originally listed under "Unreleased" is part of this release entry.
+- [x] `engines.node` is `>=22` and `engines.dsh` is `^0.3.0-rc.2`. The READMEs target DSH 0.3.x and were checked against the running **0.3.0-rc.2** runtime; the plugin's Side Memo settings section is active there. The older 0.2.x line is no longer a target of this release.
+- [x] TypeScript type-check (`tsc -p tsconfig.json`) and the compiled artifact build (`node scripts/build.mjs`) pass; `client.js` is regenerated from `src/` and stays under the 512 KiB ceiling.
+- [x] The full unit suite passes against the freshly built `client.js`, including the new preference-store, behavior, Settings wiring, notes-preference wiring, and hardening regression suites. The suite uses Node's built-in test runner only.
+- [x] New hardening coverage uses an effect-running React stand-in: turning drag-to-chat off rejects a memo drag already in progress, including its plain-text fallback, and repeated successful saves restart the feedback timer.
+- [x] No runtime dependencies are published. The checkout's only dev dependencies remain `typescript` and `@types/react`.
+- [x] CI on `main`/pull requests checks type-checking, a fresh build against the committed artifacts, the unit tests, and the actual npm tarball contents.
+- [x] `npm pack --dry-run` reports `dsh-side-memo@1.4.0` with **11 files**: `LICENSE`, `README.md`, `assets/plugin0_0_1_screenshot.jpg`, `assets/side-memo-banner.png`, `client.js`, `cordis.patch.yml`, `icon.svg`, `index.js`, `locale/en.json`, `locale/zh.json`, and `package.json`.
+- [x] The two README gaps recorded for earlier releases are addressed for the next publish: the screenshot is in `files` and therefore in the tarball, and the localized READMEs now live under `docs/` rather than the package root so npm's README picker selects the English `README.md`.
+- [x] Local release scaffolding (`.dsh-test/`, `.dsh-install/`, `.npm-cache/`, `test/e2e/.runtime/`) and the local `backup/pre-release-history` branch are ignored or local-only. Do not add them to the release commit or push the backup branch.
 
-## Remaining manual steps
+## Still requires publication access
 
-- [x] Make the GitHub repository (`r48n34/dsh-side-memo`) public — only after confirming `origin/main` points at the rewritten history.
-- [x] Add the `dsh-plugin` GitHub topic.
-- [ ] Verify remote state after the force-push: `main` contains no `.dsh-test/`/`.dsh-install/` files in tree or history, the `v1.1.0` tag exists, and CI is green on the release commit. (Could not be checked from this sandbox on 2026-10-30: `git ls-remote` cannot spawn its HTTPS helper here, so this stays unverified rather than assumed.)
-- [x] npm publish: published `dsh-side-memo@1.1.0` with `npm publish` on 2026-10-30. The tag-triggered workflow still needs the optional `NPM_TOKEN` secret before a future `v*` tag can publish automatically.
-- [ ] awesome-dsh-plugin submission: one PR adds exactly one file, `data/plugins/r48n34__dsh-side-memo.yml`; the list READMEs are generated, so never hand-edit them. The prepared entry YAML, PR body, and runbook live in the local, git-ignored `.scratch/awesome-submission/` directory and are not part of the published repo.
-- [x] After the npm publish, the npm install command in the READMEs matches what is published (`dsh-side-memo@1.1.0`, `latest`).
-- [ ] Before the next npm publish, close the two package-page gaps: npm currently selects `README.zh-TW.md` as the package readme, and the screenshot referenced by the READMEs is not in the published tarball (see below).
-- [ ] Optional: unpublish the `0.0.0-stage` placeholder version while it is still inside npm's 72-hour window — `npm unpublish dsh-side-memo@0.0.0-stage` (placeholder published 2026-10-30 02:20 UTC; the window closes 2026-11-02 02:20 UTC). It is not `latest`, so installs are unaffected.
+These steps need GitHub/npm credentials and were not performed while preparing the release tree:
 
-## npm publication notes (verified against the registry on 2026-10-30)
+- [ ] Commit the release tree, push `main`, and wait for the CI run on that commit to finish green.
+- [ ] Confirm the publish path. Tag-triggered publishing uses the optional repository secret `NPM_TOKEN` in `.github/workflows/release.yml`; without it the workflow still creates the GitHub Release but skips `npm publish`. A local `npm publish` needs working npm authentication and `yarn` available for `prepublishOnly` (`corepack yarn` is available here; the plain `yarn` shim was not enabled in the preparation shell).
+- [ ] Create and push the release tag at the final release commit, for example `git tag -a v1.4.0 -m "dsh-side-memo v1.4.0"` and `git push origin v1.4.0`. Pushing `main` alone does not trigger `.github/workflows/release.yml`.
+- [ ] Verify npm: `latest` should become `1.4.0`; the registry tarball should list the 11 files above; the package readme should be the English `README.md`; both shipped README images should resolve; `gitHead` should match the tagged commit.
+- [ ] Verify GitHub: the `v1.4.0` tag and GitHub Release should exist and the release notes should describe this release. This file can then be updated with the confirmed publication facts or removed if it is no longer useful.
 
-- Published package: `dsh-side-memo@1.1.0` with the `latest` dist-tag; `0.0.0-stage` is the temporary name-reservation placeholder.
-- Tarball contents (12 files): `LICENSE`, `README.md`, `README.zh-CN.md`, `README.zh-TW.md`, `assets/side-memo-banner.png`, `client.js`, `cordis.patch.yml`, `icon.svg`, `index.js`, `locale/en.json`, `locale/zh.json`, `package.json`. `test/`, `assets/plugin0_0_1_screenshot.jpg`, and `screenshots.json` are not published.
-- npm's readme picker globs `{README,README.*}` in the package root and takes the first Markdown match; in this checkout that resolves to `README.zh-TW.md`, so the registry stores the Traditional Chinese README (`readmeFilename: README.zh-TW.md`) and the npm page shows it. Keeping only `README.md` at the root (for example by moving the localized READMEs under `docs/`) makes npm publish the English one; this only takes effect on the next publish.
-- The READMEs reference `assets/plugin0_0_1_screenshot.jpg`, which is not in the `package.json` `files` list, so the npm page has no screenshot payload to resolve it against. Add the screenshot to `files` (or link to absolute URLs) before the next publish.
+## Registry baseline observed before this release
 
-## Listing facts (awesome-dsh-plugin)
+On 2026-12-17 the public npm registry reported `latest` = `1.3.1` (published versions `0.0.0-stage`, `1.1.0`, `1.2.0`, `1.3.0`, `1.3.1`); `1.4.0` was not yet published. The previously published package stored `README.zh-TW.md` as its package readme and did not contain the README screenshot. GitHub showed only the `v1.1.0` tag and Release even though later versions exist on npm. Publishing v1.4.0 through its tag brings the GitHub Release up to date with this release; earlier missing tags/Releases are optional backfill.
 
-- Category: `ui` — the plugin adds a panel to the existing right sidebar, ships no agent-facing tools, and is not a theme.
-- Install command users see in the repo README: `dsh plugin --profile web add dsh-side-memo`; the GitHub-source form `dsh plugin --profile web add github:r48n34/dsh-side-memo` is the documented fallback.
+## Listing metadata
+
+- Category: `ui` — adds a panel to the existing right sidebar, ships no agent-facing tools, and is not a theme.
+- Install command shown to users: `dsh plugin --profile web add dsh-side-memo`; GitHub-source fallback: `dsh plugin --profile web add github:r48n34/dsh-side-memo`.
 - Icon: `assets/icon-180.png`; screenshot: `assets/plugin0_0_1_screenshot.jpg`.
-- Not a duplicate: no listed plugin does Excel `.xlsx` round-trip; this one has the label model (12 labels per memo, 24 characters each, AND filter, group-by) with favorites pinning and no agent tools.
-- Repository age rule: the list requires the repo to be at least one day old. The first commit is `2026-10-28 22:33 +0800`; the earliest clean submission date was therefore `2026-10-29 22:33 HKT`.
-
-## Package identifiers
-
-| Item | Value |
-|---|---|
-| npm package | `dsh-side-memo` — published, `latest` = `1.1.0` (2026-10-30) |
-| GitHub repository | `r48n34/dsh-side-memo` |
-| Version | `1.1.0` (released 2026-10-29; published to npm 2026-10-30) |
-| License | MIT |
-| awesome-dsh-plugin category | `ui` |
-| DSH profile target | `web` (Desktop users use the profile shown in Settings → Plugins) |
+- npm package: `dsh-side-memo`; GitHub repository: `r48n34/dsh-side-memo`; license: MIT.

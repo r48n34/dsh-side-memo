@@ -32,6 +32,7 @@ test('package.json declares the plugin identity and module type', async () => {
   assert.equal(pkg.main, './index.js');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.engines.node, '>=22');
+  assert.equal(pkg.engines.dsh, '^0.3.0-rc.2');
   assert.equal(pkg.icon, './icon.svg');
 });
 
@@ -161,12 +162,40 @@ test('screenshots.json only references existing files', async () => {
 
 test('all README variants advertise the current version', async () => {
   const pkg = await readJson('package.json');
-  for (const file of ['README.md', 'README.zh-CN.md', 'README.zh-TW.md']) {
+  for (const file of ['README.md', 'docs/README.zh-CN.md', 'docs/README.zh-TW.md']) {
     const source = await readText(file);
     const versions = [...source.matchAll(/badge\/version-([0-9][A-Za-z0-9.-]*)-/g)].map((match) => match[1]);
     assert.ok(versions.length > 0, file + ' should carry a version badge');
     assert.ok(versions.includes(pkg.version), file + ' badge must match package.json version ' + pkg.version);
   }
+});
+
+test('the root README is the only README npm can select and all README images exist', async () => {
+  const rootEntries = await readdir(repoRoot);
+  assert.deepEqual(
+    rootEntries.filter((entry) => /^readme(?:\..+)?\.md$/i.test(entry)),
+    ['README.md'],
+    'localized READMEs must stay out of the package root'
+  );
+  const pkg = await readJson('package.json');
+  for (const file of ['README.md', 'docs/README.zh-CN.md', 'docs/README.zh-TW.md']) {
+    const source = await readText(file);
+    const imageTargets = [...source.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)]
+      .map((match) => match[1])
+      .filter((target) => !/^https?:/i.test(target));
+    assert.ok(imageTargets.length > 0, file + ' should include a local image');
+    for (const target of imageTargets) {
+      const resolved = join(dirname(file), target);
+      assert.ok(await exists(resolved), file + ' references a missing image: ' + target);
+      if (file !== 'README.md') continue;
+      const asset = target.replaceAll('\\', '/').replace(/^\.\//, '');
+      assert.ok(
+        pkg.files.includes(asset) || asset === 'icon.svg',
+        'root README asset must ship in the npm package: ' + asset
+      );
+    }
+  }
+  assert.ok(pkg.files.includes('assets/plugin0_0_1_screenshot.jpg'));
 });
 
 test('CHANGELOG top released version matches package.json', async () => {

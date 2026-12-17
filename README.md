@@ -2,7 +2,7 @@
 
 ![Side Memo — your notes, right where you work](assets/side-memo-banner.png)
 
-**Language:** **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
+**Language:** **English** · [简体中文](https://github.com/r48n34/dsh-side-memo/blob/main/docs/README.zh-CN.md) · [繁體中文](https://github.com/r48n34/dsh-side-memo/blob/main/docs/README.zh-TW.md)
 
 ![Side Memo panel open in the right sidebar, with searchable notes and labels](assets/plugin0_0_1_screenshot.jpg)
 
@@ -12,7 +12,7 @@ A lightweight, toggleable **right-side notes panel** for [DeepSeek Harness](http
 ![Version](https://img.shields.io/badge/version-1.4.0-4D6BFE)
 [![npm](https://img.shields.io/npm/v/dsh-side-memo?label=npm&color=4D6BFE)](https://www.npmjs.com/package/dsh-side-memo)
 [![CI](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml/badge.svg)](https://github.com/r48n34/dsh-side-memo/actions/workflows/ci.yml)
-![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE)
+![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.x-4D6BFE)
 ![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Desktop-lightgrey)
 
 **Category:** UI & Experience
@@ -43,13 +43,15 @@ To remove it, use **Settings → Plugins** in DSH (or the equivalent `dsh plugin
 
 ## Settings
 
-Open DSH **Settings** and select **Side Memo** to choose which plugin shortcuts appear:
+Open DSH **Settings** and select **Side Memo**. Changes apply immediately without restarting DSH, and every default keeps the behavior below unless you change it:
 
-- **Side Memo panel button** — the header icon that opens and closes the notes panel, including on the new-Session screen.
-- **Save chat as memo** — the header menu for saving the whole conversation or only your prompts. This controls the menu button named "Save chat as memo".
-- **Save this prompt as memo** — the quick-save button that appears in a message's action row when you hover over your own prompt.
+- **Shortcut buttons** — show or hide the **Side Memo panel button** (including on the new-Session screen), the **Save chat as memo** header button, and the **Save this prompt as memo** button that appears beside your own prompts on hover. Hiding a shortcut only removes that entry point; it does not delete memos or close a panel that is already open.
+- **Saving memos** — turn **Open panel after saving a memo** off to keep chat and prompt saves quiet: the memo is still created and the button still reports success or failure, but the panel does not open or switch memos. **Save-chat header button** can ask each time (the two-item menu), directly save the whole conversation, or directly save only your prompts. Direct saves use the same visible-text rules and feedback as the menu.
+- **Notes list** — choose **Sort memos by** Recently updated, Recently created, or Title A–Z; turn **Pin favorites to top** off to let favorites sort with everything else; hide row snippets with **Show memo previews**; and control **Group memos by label**, which is shared with the toolbar grouping button and remembered. Search and label filters still apply, and Excel export keeps its existing row order.
+- **Writing and sharing** — toggle browser **Spell check while writing** for the memo title and body; turn on **Include title when copying** to prepend the title and a blank line to copied text; and turn off **Drag memos into chat** to disable dragging rows into the composer and hide the drag hint. Image drops into the editor still work.
+- **Restore defaults** — resets all Side Memo page settings, including shortcuts and grouping. It needs a second confirming click and never deletes memos, labels, or images.
 
-Changes apply immediately without restarting DSH. The preferences are saved in this browser's `localStorage` under `dsh.side-memo.buttons.v1`, separately from your memos. Hiding a shortcut only removes that entry point: it does not delete any memos or close a panel that is already open. If the browser refuses local storage, the switches still apply for the current session and the section shows a warning.
+Shortcut visibility is stored under `dsh.side-memo.buttons.v1`; the other controls are stored together under `dsh.side-memo.preferences.v1`, separately from your memos. Missing, partially written, or malformed values fall back to their defaults. If the browser refuses local storage, changes still apply for the current session and the page shows a warning. Preferences are per browser and are not synced across devices; other open Side Memo tabs or windows in the same browser follow saved changes and **Restore defaults** through the browser's `storage` event.
 
 ## What it does
 
@@ -79,7 +81,7 @@ Imports add new notes without overwriting existing ones. Images remain local and
 
 ## Compatibility
 
-- DeepSeek Harness **0.2.x** (developed and tested against **0.2.1-rc.3**, Desktop profile).
+- DeepSeek Harness **0.3.x** (developed and checked against **0.3.0-rc.2**; this release requires DSH `^0.3.0-rc.2` and does not target the older 0.2.x line).
 - Web GUI and Desktop (Electron/Chromium). The client half relies on standard browser APIs: `localStorage`, IndexedDB, Clipboard, File API, `Blob`/`URL`, Canvas, and `DecompressionStream('deflate-raw')` for reading compressed `.xlsx` files.
 - Uses the shipped right-sidebar plugin API (`@deepseek-ai/dsh-client-ui-sidebar-right`); the panel is a normal right-sidebar tab, so a Session is required to host it. Before any Session exists the same notes UI is rendered by the plugin itself in the frame-level overlay layer (`shell.overlay`). In the pre-Session and new-Session phases the toggle mounts through the resident header's `conversation.header.leading` seat and positions itself at the header's right edge from the live header/panel-toggle geometry.
 - Uses the conversation client's composer insertion API (`inputActions`) to paste a dragged memo into the chat draft as a single undoable edit.
@@ -90,7 +92,7 @@ Imports add new notes without overwriting existing ones. Images remain local and
 
 - **No network access** and no external services.
 - **No Host data access** and no agent-facing tools. The Host half is an empty `apply()`.
-- Memos, images and display preferences stay in this browser (`localStorage` for notes under the `dsh.side-memo.notes.v1` key and shortcut visibility under `dsh.side-memo.buttons.v1`; IndexedDB for image data under the `dsh-side-memo-images` database); they are not encrypted or synced across devices.
+- Memos, images and preferences stay in this browser (`localStorage` for notes under `dsh.side-memo.notes.v1`, shortcut visibility under `dsh.side-memo.buttons.v1`, and other settings under `dsh.side-memo.preferences.v1`; IndexedDB for image data under the `dsh-side-memo-images` database); they are not encrypted or synced across devices.
 - Clipboard writes happen only when you click copy.
 - Excel files are read from and written to your machine through the browser's file picker/download — they are never uploaded.
 
@@ -123,7 +125,7 @@ TypeScript sources live under `src/` and compile to the committed `client.js` / 
 | `locale/en.json`, `locale/zh.json` | Plugin Manager title and description |
 | `icon.svg` | Plugin artwork |
 
-Load it into a profile with the DSH Plugin Manager (`install_bundle` on this directory) or install it with the commands in [Install](#install). Package contents are limited to the published files — `index.js`, `client.js`, the locale files, `icon.svg`, `package.json` and `cordis.patch.yml`. The TypeScript sources, build script and config never ship, and the published tarball only adds the three READMEs and the LICENSE.
+Load it into a profile with the DSH Plugin Manager (`install_bundle` on this directory) or install it with the commands in [Install](#install). The npm tarball contains the runtime files — `index.js`, `client.js`, the locale files, `icon.svg`, `package.json`, `cordis.patch.yml` and the two banner/screenshot images under `assets/` — plus the English `README.md` and `LICENSE`. The TypeScript sources, build script, configuration and localized READMEs under `docs/` never ship. Keeping the localized READMEs out of the package root also lets npm select the English README for the package page.
 
 ### Tests
 

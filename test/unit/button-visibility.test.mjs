@@ -58,7 +58,7 @@ test('each shortcut can be hidden and restored independently and is persisted', 
 });
 
 test('saved visibility is restored by a new store instance after a reload', () => {
-  const storage = useStorage(memoryLocalStorage());
+  useStorage(memoryLocalStorage());
   const first = createButtonVisibilityStore();
   first.toggle('savePrompt');
   first.toggle('panel');
@@ -211,6 +211,99 @@ test('a storage read failure starts visible, and toggling without storage report
   }
 });
 
+test('reset restores every shortcut, persists the defaults, and notifies subscribers', () => {
+  const storage = useStorage(memoryLocalStorage());
+  const store = createButtonVisibilityStore();
+  store.toggle('panel');
+  store.toggle('savePrompt');
+  let notifications = 0;
+  store.subscribe(() => {
+    notifications += 1;
+  });
+
+  store.reset();
+  assert.deepEqual(store.getSnapshot(), { buttons: ALL_VISIBLE, saveFailed: false });
+  assert.deepEqual(persisted(storage), ALL_VISIBLE);
+  assert.equal(notifications, 1, 'reset should broadcast the restored state exactly once');
+});
+
+test('reset without storage still restores visibility for this session and reports failure', () => {
+  const restore = withoutLocalStorage();
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const store = createButtonVisibilityStore();
+    store.toggle('saveChat');
+    store.reset();
+    assert.deepEqual(store.getSnapshot(), { buttons: ALL_VISIBLE, saveFailed: true });
+  } finally {
+    console.warn = originalWarn;
+    restore();
+  }
+});
+
+test('storage events keep shortcut visibility in sync across tabs and stop after dispose', () => {
+  const storage = useStorage(memoryLocalStorage());
+  const win = globalThis.window;
+  const originalAdd = win.addEventListener;
+  const originalRemove = win.removeEventListener;
+  const listeners = new Set();
+  win.addEventListener = (type, listener) => {
+    if (type === 'storage') listeners.add(listener);
+  };
+  win.removeEventListener = (type, listener) => {
+    if (type === 'storage') listeners.delete(listener);
+  };
+  const emit = (event) => {
+    for (const listener of listeners) listener(event);
+  };
+  try {
+    const store = createButtonVisibilityStore();
+    let notifications = 0;
+    store.subscribe(() => {
+      notifications += 1;
+    });
+    const raw = '{"panel":false,"saveChat":true,"savePrompt":false}';
+    storage.setItem(STORAGE_KEY, raw);
+    emit({ key: STORAGE_KEY, newValue: raw, storageArea: storage });
+    assert.deepEqual(store.getSnapshot(), {
+      buttons: { panel: false, saveChat: true, savePrompt: false },
+      saveFailed: false
+    });
+    assert.equal(notifications, 1);
+    emit({ key: STORAGE_KEY, newValue: raw, storageArea: storage });
+    emit({ key: 'other', newValue: raw, storageArea: storage });
+    assert.equal(notifications, 1, 'unchanged and unrelated events are ignored');
+
+    // A local optimistic failure is cleared when another tab stores the same state.
+    const originalSetItem = storage.setItem;
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    storage.setItem = () => {
+      throw new Error('quota exceeded');
+    };
+    store.toggle('saveChat');
+    assert.equal(store.getSnapshot().saveFailed, true);
+    assert.deepEqual(store.getSnapshot().buttons, { panel: false, saveChat: false, savePrompt: false });
+    storage.setItem = originalSetItem;
+    const matching = JSON.stringify(store.getSnapshot().buttons);
+    emit({ key: STORAGE_KEY, newValue: matching, storageArea: storage });
+    assert.deepEqual(store.getSnapshot(), {
+      buttons: { panel: false, saveChat: false, savePrompt: false },
+      saveFailed: false
+    });
+    console.warn = originalWarn;
+
+    store.dispose();
+    assert.equal(listeners.size, 0);
+    emit({ key: STORAGE_KEY, newValue: JSON.stringify(ALL_VISIBLE), storageArea: storage });
+    assert.equal(store.getSnapshot().buttons.saveChat, false, 'disposed shortcut stores ignore events');
+  } finally {
+    win.addEventListener = originalAdd;
+    win.removeEventListener = originalRemove;
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Settings and launcher wiring
 // ---------------------------------------------------------------------------
@@ -224,6 +317,12 @@ const TestReact = {
   },
   useSyncExternalStore(_subscribe, getSnapshot) {
     return getSnapshot();
+  },
+  useState(initial) {
+    return [typeof initial === 'function' ? initial() : initial, () => {}];
+  },
+  useEffect() {
+    return undefined;
   }
 };
 const { moduleExports: wiredExports } = await loadClient({ react: TestReact });
@@ -310,13 +409,18 @@ test('each Settings switch and launcher wrapper shares one store and gates only 
   for (const candidate of injected) {
     assert.equal(candidate.buttonVisibility, injected[0].buttonVisibility);
   }
+  assert.ok(injected[4].preferences, 'Settings must receive the general preferences store');
+  for (const index of [2, 3, 4]) {
+    assert.equal(injected[index].preferences, injected[4].preferences);
+  }
   const store = injected[0].buttonVisibility;
 
   const renderSettings = () => settings.component({ ...injected[4], t: (key) => key });
   function switches() {
     const found = new Map();
     walkElements(renderSettings(), (node) => {
-      if (node.type === 'button' && node.props.role === 'switch') {
+      if (node.type === 'button' && node.props.role === 'switch'
+        && ['panel', 'saveChat', 'savePrompt'].includes(node.props['data-side-memo-setting'])) {
         found.set(node.props['data-side-memo-setting'], node);
       }
     });

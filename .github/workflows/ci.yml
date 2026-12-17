@@ -62,13 +62,13 @@ jobs:
           node <<'NODE'
           const { readFileSync } = require('node:fs');
 
-          // npm pack always ships package.json, README* and LICENSE* on top of
-          // the "files" field, so both localized READMEs are expected too.
+          // npm pack always ships the root README, package.json and LICENSE on
+          // top of the "files" field. Localized READMEs live under docs/ and
+          // stay out of the tarball so npm selects the English README.
           const expected = [
             'LICENSE',
             'README.md',
-            'README.zh-CN.md',
-            'README.zh-TW.md',
+            'assets/plugin0_0_1_screenshot.jpg',
             'assets/side-memo-banner.png',
             'client.js',
             'cordis.patch.yml',
